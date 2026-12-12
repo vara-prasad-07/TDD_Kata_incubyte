@@ -1,7 +1,10 @@
-"""Transactional event writes."""
+"""Event queries and transactional writes."""
+
+from datetime import datetime, timezone
 
 from psycopg.errors import UniqueViolation
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +14,15 @@ from app.schemas.event import EventCreate
 
 class EventCodeAlreadyExistsError(Exception):
     """An event already uses this event code."""
+
+
+def get_upcoming_events(session: Session) -> list[Event]:
+    statement = (
+        select(Event)
+        .where(Event.starts_at > datetime.now(timezone.utc))
+        .order_by(Event.starts_at, Event.id)
+    )
+    return list(session.scalars(statement))
 
 
 def create_event(session: Session, details: EventCreate) -> Event:

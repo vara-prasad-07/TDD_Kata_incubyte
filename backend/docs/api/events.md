@@ -2,6 +2,33 @@
 
 [API index](../API.md) ? [Common errors](../API.md#common-errors)
 
+## GET /api/events
+
+**Purpose:** List upcoming events.
+
+**Authentication:** Requires `Authorization: Bearer <access_token>` for an
+existing user. Both regular users and admins can access this endpoint.
+
+**Request:** No body or query parameters.
+
+**Success - 200 OK:** A JSON array of events using the response fields shown
+below for event creation (`id`, `event_code`, `name`, `venue`, `category`,
+`starts_at`, `ticket_price`, `seats_available`). Prices are decimal strings.
+
+**Business rules:**
+
+- Only events with `starts_at` strictly after the current UTC time are returned.
+- Events are ordered by `starts_at` ascending, then by `id` for matching times.
+- Sold-out events are included; available seats do not determine whether an event is upcoming.
+- Returns `[]` when there are no upcoming events, including when all events are in the past.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/events
 
 **Purpose:** Create an event.

@@ -1,17 +1,30 @@
-"""Event endpoints and admin authorization."""
+"""Authenticated event listing and admin event creation."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_current_admin
+from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
 from app.schemas.event import EventCreate, EventResponse
-from app.services.event import EventCodeAlreadyExistsError, create_event
+from app.services.event import EventCodeAlreadyExistsError, create_event, get_upcoming_events
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+@router.get(
+    "",
+    response_model=list[EventResponse],
+    dependencies=[Depends(get_current_user)],
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def list_events(session: Annotated[Session, Depends(get_db)]):
+    return get_upcoming_events(session)
 
 
 @router.post(
