@@ -1,7 +1,8 @@
-"""Atomic booking creation and seat inventory updates."""
+"""User booking history and atomic booking creation."""
 
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Booking, Event
@@ -10,6 +11,15 @@ from app.services.event import EventNotFoundError
 
 class BookingConflictError(Exception):
     """The event's current time or inventory prevents this booking."""
+
+
+def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
+    statement = (
+        select(Booking)
+        .where(Booking.user_id == user_id)
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
+    )
+    return list(session.scalars(statement))
 
 
 def create_booking(

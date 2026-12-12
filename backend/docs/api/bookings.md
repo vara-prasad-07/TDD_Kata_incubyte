@@ -2,6 +2,58 @@
 
 [API index](../API.md) | [Common errors](../API.md#common-errors)
 
+## GET /api/bookings/me
+
+**Purpose:** List the authenticated user's booking history.
+
+**Authentication:** Requires `Authorization: Bearer <access_token>` for an
+existing user. Regular users and admins can access their own history. Admins
+do not receive other users' bookings through this endpoint.
+
+**Request:** No body or supported query parameters. The user is determined
+solely from authentication; a supplied `user_id` query parameter is ignored
+and cannot select another account.
+
+```sh
+curl 'http://localhost:8000/api/bookings/me' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 200 OK:** An array using the same booking fields as the booking
+creation response. For example:
+
+```json
+[
+  {
+    "id": 1,
+    "user_id": 7,
+    "event_id": 3,
+    "tickets": 2,
+    "total_price": "39.90",
+    "booked_at": "2030-05-01T12:00:00Z",
+    "status": "confirmed"
+  }
+]
+```
+
+**Business rules:**
+
+- Only bookings owned by the current authenticated user are returned.
+- Includes confirmed and cancelled bookings, including bookings for past events.
+- Results are ordered by `booked_at` descending, then `id` descending for
+  matching timestamps. The newest bookings appear first.
+- `total_price` is the stored booking total, returned as a decimal string;
+  current event prices do not change it.
+- Returns `[]` when the user has no bookings, even if other users have bookings.
+- Reading history does not change booking records or seat inventory.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/events/{id}/book
 
 **Purpose:** Book tickets for an event as the authenticated user.

@@ -3,13 +3,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
 from app.db.session import get_db
-from app.models import Booking, User
+from app.models import User
 from app.schemas.booking import BookingResponse
+from app.services.booking import get_user_bookings
 
 
 router = APIRouter(prefix="/api/bookings", tags=["bookings"])
@@ -27,9 +27,4 @@ def list_my_bookings(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    statement = (
-        select(Booking)
-        .where(Booking.user_id == user.id)
-        .order_by(Booking.booked_at.desc(), Booking.id.desc())
-    )
-    return list(session.scalars(statement))
+    return get_user_bookings(session, user.id)

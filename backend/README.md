@@ -250,6 +250,15 @@ in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
 stored values. `create_all` does not update an existing column. Fresh databases
 created from the current models already have the new precision.
 
+## Own booking history
+
+`GET /api/bookings/me` requires a bearer token and returns only the signed-in
+user's bookings, newest first. It includes confirmed and cancelled bookings
+and past events, preserves stored booking totals, and returns `[]` when empty.
+Admins also see only their own bookings. Supplying `user_id` cannot select
+another user's history. See [own bookings documentation](docs/api/bookings.md#get-apibookingsme)
+for the response and authentication errors.
+
 ## Application models
 
 `app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
@@ -355,3 +364,11 @@ existing booking preservation, rollback, simultaneous increments, and an
 increment racing with a booking. PostgreSQL integration tests helped verify
 that seat additions preserve inventory under concurrent requests.
 After refactoring, the full PostgreSQL suite passed: **263 tests**.
+For own booking history, Codex followed red-green-refactor with 10 failing HTTP
+cases, a current-user-scoped endpoint, and extraction of the query into the
+booking service. Tests cover user isolation for regular users and admins,
+attempted user-ID overrides, authentication and deleted accounts, newest-first
+ordering with timestamp ties, historical totals, cancelled/past bookings, and
+empty results when other users have bookings. This made the ownership boundary
+explicit and verified that reading history does not alter seats or bookings.
+After refactoring, the full PostgreSQL suite passed: **273 tests**.
