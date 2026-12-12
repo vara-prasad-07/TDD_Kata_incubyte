@@ -5,12 +5,20 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Booking, Event
+from app.models import Booking, BookingStatus, Event
 from app.services.event import EventNotFoundError
 
 
 class BookingConflictError(Exception):
-    """The event's current time or inventory prevents this booking."""
+    """A booking operation conflicts with its current state or inventory."""
+
+
+class BookingNotFoundError(Exception):
+    """The requested booking does not exist."""
+
+
+class BookingOwnershipError(Exception):
+    """Only the booking owner may cancel it."""
 
 
 def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
@@ -39,6 +47,36 @@ def create_booking(
     )
     event.seats_available -= tickets
     session.add(booking)
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    return booking
+
+
+def cancel_booking(session: Session, booking_id: int, user_id: int) -> Booking:
+    booking = session.get(Booking, booking_id)
+    if booking is None:
+        raise BookingNotFoundError
+    if booking.user_id != user_id:
+        raise BookingOwnershipError
+
+    # Inventory writers lock the event first. Reload booking state after waiting
+    # so simultaneous cancellations cannot both return its tickets.
+    event = session.get(Event, booking.event_id, with_for_update=True)
+    if event is None:
+        raise BookingNotFoundError
+    session.refresh(booking, with_for_update=True)
+    if booking.status == BookingStatus.CANCELLED:
+        raise BookingConflictError("Booking is already cancelled.")
+    if event.starts_at <= datetime.now(timezone.utc):
+        raise BookingConflictError("Event has already started.")
+    if event.seats_available + booking.tickets > 2_147_483_647:
+        raise BookingConflictError("Restored seats would exceed the supported limit.")
+
+    booking.status = BookingStatus.CANCELLED
+    event.seats_available += booking.tickets
     try:
         session.commit()
     except Exception:
