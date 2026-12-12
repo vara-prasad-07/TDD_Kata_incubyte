@@ -59,7 +59,7 @@ fail the integration tests rather than skipping them.
 - `app/db/connection.py`: PostgreSQL configuration and pooled engine creation.
 - `app/db/session.py`: `SessionLocal` factory and `get_db` dependency.
 
-Future synchronous FastAPI routes can inject a session with `Depends(get_db)`.
+Synchronous FastAPI routes can inject a session with `Depends(get_db)`.
 Each dependency call yields a separate session, rolls back on errors, and always
 closes the session. Services must call `session.commit()` explicitly after all
 related writes succeed. Uncommitted writes are discarded when the session closes.
@@ -150,7 +150,7 @@ previous tokens.
 - `422 Unprocessable Entity`: malformed JSON, missing/invalid fields, or extra fields.
 - `503 Service Unavailable`: missing/invalid JWT configuration; no token is issued.
 
-Send the token with `Authorization: Bearer <access_token>`. Future protected
+Send the token with `Authorization: Bearer <access_token>`. Protected
 routes can use `Depends(get_current_user)` from `app.api.dependencies`.
 This dependency fixes the accepted algorithm to HS256 and verifies the signature,
 expiry, issuer, audience, and required claims. Invalid/missing tokens and deleted
@@ -161,6 +161,33 @@ the dependency reads the current account and permissions from PostgreSQL.
 Access tokens expire and require another login; refresh tokens and a logout
 revocation list are not implemented. Apply login rate limits at the API gateway
 and serve the API over HTTPS in deployment.
+
+## Admin event creation
+
+`POST /api/events` requires an admin's bearer token. See [API reference](docs/API.md#post-apievents)
+for the body, validation rules, and responses. `get_current_admin` builds on
+`get_current_user`: missing/invalid authentication returns `401`, while an
+authenticated non-admin receives `403`. The current database role is checked
+on every request.
+
+For local development, register an account and promote it through a trusted
+database connection, for example in pgAdmin connected to `tickets`:
+
+```sql
+UPDATE users SET is_admin = TRUE
+WHERE email = 'admin@example.com'
+RETURNING id, email, is_admin;
+```
+
+Replace the email with the existing account's normalized email. No returned row
+means that account does not exist. Admins use the normal login endpoint. Setting
+`is_admin = FALSE` revokes admin access. Public registration never grants admin
+permissions; there is no public promotion endpoint.
+
+Event creation commits atomically and relies on PostgreSQL's unique constraint
+for event-code conflicts, including concurrent requests. A duplicate returns
+`409` and the failed insert is rolled back. Unrelated integrity errors are not
+reported as duplicate codes.
 
 ## Application models
 
@@ -217,3 +244,9 @@ cover invalid credentials and input, malformed stored hashes, token tampering,
 expiry, issuer/audience validation, deleted users, and current permission lookup.
 The full suite then passed: **83 tests** against PostgreSQL. This helped verify
 the authentication failure paths alongside the successful login flow.
+For admin event creation, Codex followed red-green-refactor in local commits:
+failing admin authorization tests, the authorization dependency, failing event
+creation tests, then the endpoint and transactional service. Refactoring
+simplified PostgreSQL conflict handling. New tests cover permissions, event
+persistence, invalid fields, and concurrent duplicate codes.
+After refactoring, the full PostgreSQL suite passed: **126 tests**.

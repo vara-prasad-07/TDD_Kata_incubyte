@@ -1,5 +1,7 @@
 """Transactional event writes."""
 
+from psycopg.errors import UniqueViolation
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,9 +22,8 @@ def create_event(session: Session, details: EventCreate) -> Event:
     except IntegrityError as error:
         session.rollback()
         if (
-            getattr(error.orig, "sqlstate", None) == "23505"
-            and getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-            == "events_event_code_key"
+            isinstance(error.orig, UniqueViolation)
+            and error.orig.diag.constraint_name == "events_event_code_key"
         ):
             raise EventCodeAlreadyExistsError from None
         raise
