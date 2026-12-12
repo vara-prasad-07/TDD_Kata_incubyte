@@ -1,4 +1,7 @@
-# Backend database foundation
+# Event ticket booking backend
+
+See [API reference](docs/API.md) for implemented endpoints, requests, responses,
+and business rules.
 
 Requires Python 3.10 or later. From `backend/`:
 
@@ -46,13 +49,13 @@ python -m pytest tests -q
 
 Each integration test creates a unique schema in the test database and removes
 that schema afterward. Tables in other schemas are left intact. If
-`TEST_DATABASE_URL` is unset, the six integration tests are explicitly skipped;
+`TEST_DATABASE_URL` is unset, integration tests are explicitly skipped;
 the three engine configuration tests still run. Configured connection errors
 fail the integration tests rather than skipping them.
 
 ## Using the database layer
 
-- `app/db/base.py`: all future ORM models inherit `Base`.
+- `app/db/base.py`: all ORM models inherit `Base`.
 - `app/db/connection.py`: PostgreSQL configuration and pooled engine creation.
 - `app/db/session.py`: `SessionLocal` factory and `get_db` dependency.
 
@@ -66,8 +69,130 @@ For scripts, `with SessionLocal.begin() as session:` provides a transaction that
 commits on success, rolls back on failure, and closes automatically.
 
 No application tables or migrations are created by importing this package.
-Once models exist, import them before using `Base.metadata` with migrations
-or explicit schema creation. Existing API stubs have not been changed.
+Import `app.models` before using `Base.metadata` with migrations or explicit
+schema creation.
+
+## Public registration
+
+Create the application tables once for local development, then start the server
+from `backend/`:
+
+```powershell
+python -c "import app.models; from app.db import Base, engine; Base.metadata.create_all(engine)"
+python -m uvicorn main:app --reload
+```
+
+`create_all` creates missing tables; it does not migrate existing tables. Use
+versioned migrations for future schema changes in deployed databases.
+
+`POST /api/auth/register` is public and accepts JSON:
+
+```json
+{
+  "email": "guest@example.com",
+  "password": "a sufficiently long password"
+}
+```
+
+- `201 Created`: returns `id`, normalized `email`, `is_admin: false`, and `created_at`.
+- `409 Conflict`: `{"detail": "Email already registered."}` for an existing email,
+  including concurrent requests and different capitalization.
+- `422 Unprocessable Entity`: malformed JSON, invalid/missing fields, or extra fields.
+
+Emails are validated, surrounding whitespace is removed, and the entire address
+is lowercased. Login uses the same normalization. Passwords must be
+6-128 characters; spaces and Unicode are preserved without trimming. Passwords
+are hashed using pwdlib's recommended Argon2id settings with a fresh random salt.
+Neither passwords nor hashes appear in API responses. Validation errors omit
+input values and context so a missing field cannot cause the submitted password
+to be echoed. Client-supplied fields such as `is_admin`, `id`, and `password_hash`
+are rejected. Registration does not issue a login token.
+
+The database's unique constraint handles duplicate registrations atomically.
+Failed inserts are rolled back; unrelated database integrity errors are not
+misreported as duplicate emails. The endpoint uses synchronous request handlers
+so database work and password hashing run outside the async event loop.
+
+For deployment, serve over HTTPS and apply request-size and registration-rate
+limits at the reverse proxy/API gateway. These limits are not implemented in this
+application yet. Email ownership verification is also not implemented.
+
+## Login and JWT authentication
+
+`POST /api/auth/login` accepts JSON with the same `email` and `password` fields
+as registration. It checks the account in PostgreSQL and verifies the stored
+Argon2 password hash before issuing a token. Login preserves password whitespace
+and accepts 1-128 characters so it does not apply registration's new-password
+minimum to existing credentials.
+
+Generate a private signing key and set it in the ignored `backend/.env` file:
+
+```powershell
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+```dotenv
+JWT_SECRET_KEY=<paste the generated key here>
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+```
+
+Keep the same secret across application workers and restarts. There is no
+hardcoded or randomly generated per-process fallback. The key must contain at
+least 32 bytes; the lifetime must be an integer between 1 and 1440 minutes.
+Restart the server after configuration changes. Changing the secret invalidates
+previous tokens.
+
+- `200 OK`: returns `access_token`, `token_type: "bearer"`, and `expires_in`
+  in seconds (1800 by default). Token responses have `Cache-Control: no-store`.
+- `401 Unauthorized`: `{"detail": "Invalid email or password."}` for both
+  unknown emails and incorrect passwords, with `WWW-Authenticate: Bearer`.
+  Unknown accounts still perform a hash verification to reduce timing differences.
+- `422 Unprocessable Entity`: malformed JSON, missing/invalid fields, or extra fields.
+- `503 Service Unavailable`: missing/invalid JWT configuration; no token is issued.
+
+Send the token with `Authorization: Bearer <access_token>`. Future protected
+routes can use `Depends(get_current_user)` from `app.api.dependencies`.
+This dependency fixes the accepted algorithm to HS256 and verifies the signature,
+expiry, issuer, audience, and required claims. Invalid/missing tokens and deleted
+users return `401`. Tokens contain a user ID in `sub`, issue and expiry times,
+issuer/audience, and a unique token ID. They contain no passwords or admin flags;
+the dependency reads the current account and permissions from PostgreSQL.
+
+Access tokens expire and require another login; refresh tokens and a logout
+revocation list are not implemented. Apply login rate limits at the API gateway
+and serve the API over HTTPS in deployment.
+
+## Application models
+
+`app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
+
+- `User`: unique email, password hash, admin flag (defaults to false), and creation time.
+- `Event`: unique event code, name, venue, category, timezone-aware `starts_at`,
+  decimal ticket price, and available seats. Categories are free text because
+  the assessment's examples are not an exhaustive list.
+- `Booking`: required user and event references, positive integer ticket count,
+  decimal total price, booking time, and status (`confirmed` by default or `cancelled`).
+
+All required columns are non-null. Database checks reject blank required text,
+negative prices or seats, nonpositive ticket counts, and unknown statuses.
+Prices use `Decimal` with two decimal places. Booking totals are stored independently
+of the event's current price. Indexes support upcoming-event queries and booking
+lookups by user or event. Relationships work in both directions.
+
+Deleting a user or event referenced by any booking is rejected, including when
+the booking is cancelled. Deleting an event without bookings is allowed. An API
+that needs to hide booked events should implement an explicit archival policy
+rather than delete booking history.
+
+These models describe storage; they do not execute bookings or cancellations.
+Request validation must require whole-number ticket/seat inputs, timezone-aware
+dates, valid emails, and appropriate monetary precision. Authentication must
+normalize emails consistently, hash passwords before storage, and control admin
+assignment. The database's email and event-code uniqueness is case-sensitive.
+Booking services must check event time and ownership, calculate the booking total,
+and update seats and booking status in one transaction. Use a row lock or a
+conditional atomic update to prevent overselling and double cancellation under
+concurrent requests. A model status assignment alone does not restore seats.
 
 ## My AI Usage
 
@@ -75,5 +200,20 @@ OpenAI Codex was used to read the assessment, implement the database foundation,
 and write and run database tests. The tests cover persistence, transaction
 cleanup, independent sessions, and PostgreSQL foreign keys. Codex also converted
 the initial SQLite setup to PostgreSQL and added psycopg configuration. This
-helped establish the database foundation before implementing booking logic;
-application behavior and model design still require review as development continues.
+helped establish the database foundation before implementing booking logic.
+Codex then read the assessment to design the three application models, wrote
+failing model tests first, and implemented relationships and PostgreSQL constraints.
+The full suite passed with 36 tests against local PostgreSQL. This made it quicker
+to verify persistence rules and identify which rules still need transactional
+service logic; application behavior still requires review as development continues.
+Codex also wrote failing HTTP registration tests before replacing the stub with
+validated schemas, an authentication router, and a registration service. Tests
+cover salted password hashing, safe responses and validation errors, rejection
+of admin assignment, persistence, rollback, and concurrent duplicate registration.
+After registration implementation, the full PostgreSQL suite passed: **56 tests**.
+For login, Codex added tests first, database-backed credential verification,
+JWT signing and validation, and a reusable current-user dependency. The tests
+cover invalid credentials and input, malformed stored hashes, token tampering,
+expiry, issuer/audience validation, deleted users, and current permission lookup.
+The full suite then passed: **83 tests** against PostgreSQL. This helped verify
+the authentication failure paths alongside the successful login flow.

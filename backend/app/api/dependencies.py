@@ -1,0 +1,47 @@
+"""Reusable dependencies for bearer authentication on protected APIs."""
+
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import InvalidTokenError
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models import User
+from app.security import JwtSettings, decode_access_token, get_jwt_settings
+
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def get_jwt_config() -> JwtSettings:
+    try:
+        return get_jwt_settings()
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication is not configured.",
+        ) from None
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    session: Annotated[Session, Depends(get_db)],
+    settings: Annotated[JwtSettings, Depends(get_jwt_config)],
+) -> User:
+    failure = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired authentication token.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise failure
+    try:
+        payload = decode_access_token(credentials.credentials, settings)
+    except InvalidTokenError:
+        raise failure from None
+    user = session.get(User, int(payload["sub"]))
+    if user is None:
+        raise failure
+    return user

@@ -1,0 +1,54 @@
+"""Account creation and credential storage."""
+
+from pwdlib import PasswordHash
+from pwdlib.exceptions import HashVerificationError, UnknownHashError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models import User
+from app.schemas.auth import LoginRequest, RegisterRequest
+
+
+password_hasher = PasswordHash.recommended()
+# Unknown emails still pay the password-verification cost to reduce timing leaks.
+dummy_password_hash = password_hasher.hash("dummy password used only for timing")
+
+
+class EmailAlreadyRegisteredError(Exception):
+    """The normalized email already belongs to an account."""
+
+
+def authenticate_user(session: Session, login: LoginRequest) -> User | None:
+    user = session.scalar(select(User).where(User.email == str(login.email)))
+    hashed = user.password_hash if user is not None else dummy_password_hash
+    password = login.password.get_secret_value()
+    try:
+        verified = password_hasher.verify(password, hashed)
+    except (HashVerificationError, UnknownHashError):
+        # Corrupt or unsupported stored hashes must never authenticate a user.
+        password_hasher.verify(password, dummy_password_hash)
+        return None
+    return user if user is not None and verified else None
+
+
+def register_user(session: Session, registration: RegisterRequest) -> User:
+    user = User(
+        email=str(registration.email),
+        password_hash=password_hasher.hash(registration.password.get_secret_value()),
+        is_admin=False,
+    )
+    session.add(user)
+    try:
+        # The unique constraint arbitrates concurrent requests; a precheck cannot.
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        if (
+            getattr(error.orig, "sqlstate", None) == "23505"
+            and getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            == "users_email_key"
+        ):
+            raise EmailAlreadyRegisteredError from None
+        raise
+    return user

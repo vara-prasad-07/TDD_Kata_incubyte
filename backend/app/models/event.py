@@ -1,0 +1,41 @@
+"""Events and their currently available ticket inventory."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import CheckConstraint, DateTime, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+if TYPE_CHECKING:
+    from .booking import Booking
+
+
+class Event(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("ticket_price >= 0", name="ck_events_ticket_price_nonnegative"),
+        CheckConstraint("seats_available >= 0", name="ck_events_seats_nonnegative"),
+        CheckConstraint("length(trim(event_code)) > 0", name="ck_events_code_not_blank"),
+        CheckConstraint("length(trim(name)) > 0", name="ck_events_name_not_blank"),
+        CheckConstraint("length(trim(venue)) > 0", name="ck_events_venue_not_blank"),
+        CheckConstraint("length(trim(category)) > 0", name="ck_events_category_not_blank"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_code: Mapped[str] = mapped_column(String(50), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    venue: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(50))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    ticket_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    seats_available: Mapped[int] = mapped_column()
+
+    # Retain booking history rather than cascading deletion of financial records.
+    bookings: Mapped[list[Booking]] = relationship(
+        back_populates="event", passive_deletes="all"
+    )
