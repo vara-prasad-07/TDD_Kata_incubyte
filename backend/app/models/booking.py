@@ -38,7 +38,7 @@ class Booking(Base):
     )
     tickets: Mapped[int] = mapped_column()
     # Persist the total calculated from the ticket price at booking time.
-    total_price: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    total_price: Mapped[Decimal] = mapped_column(Numeric(22, 2))
     booked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

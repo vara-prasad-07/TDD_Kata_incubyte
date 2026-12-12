@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
+from app.models import User
+from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import EventCreate, EventResponse, EventSearch
+from app.services.booking import BookingConflictError, create_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
@@ -21,6 +24,35 @@ from app.services.event import (
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+@router.post(
+    "/{id}/book",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        404: {"description": "Event not found"},
+        409: {"description": "Event has started or not enough seats are available"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def book_event(
+    event_id: Annotated[int, Path(alias="id", gt=0)],
+    details: BookingRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    try:
+        return create_booking(session, event_id, user.id, details)
+    except EventNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
+        ) from None
+    except BookingConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(error)
+        ) from None
 
 
 @router.get(
