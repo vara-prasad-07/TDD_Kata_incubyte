@@ -24,6 +24,10 @@ class EventHasBookingsError(Exception):
     """Booking history prevents deleting this event."""
 
 
+class SeatsLimitExceededError(Exception):
+    """The resulting seat inventory would exceed PostgreSQL's integer limit."""
+
+
 def get_upcoming_events(session: Session) -> list[Event]:
     statement = (
         select(Event)
@@ -94,3 +98,14 @@ def delete_event(session: Session, event_id: int) -> None:
         raise EventNotFoundError
     session.delete(event)
     _commit_event_changes(session)
+
+
+def add_seats(session: Session, event_id: int, seats: int) -> Event:
+    event = session.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise EventNotFoundError
+    if event.seats_available + seats > 2_147_483_647:
+        raise SeatsLimitExceededError
+    event.seats_available += seats
+    _commit_event_changes(session)
+    return event

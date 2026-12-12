@@ -9,12 +9,14 @@ from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
 from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
-from app.schemas.event import EventCreate, EventResponse, EventSearch
+from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse, EventSearch
 from app.services.booking import BookingConflictError, create_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
     EventNotFoundError,
+    SeatsLimitExceededError,
+    add_seats,
     create_event,
     delete_event,
     get_upcoming_events,
@@ -24,6 +26,36 @@ from app.services.event import (
 
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+@router.post(
+    "/{id}/add-seats",
+    response_model=EventResponse,
+    dependencies=[Depends(get_current_admin)],
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Admin access required"},
+        404: {"description": "Event not found"},
+        409: {"description": "Available seats would exceed the supported limit"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def increase_event_seats(
+    event_id: Annotated[int, Path(alias="id", gt=0)],
+    details: AddSeatsRequest,
+    session: Annotated[Session, Depends(get_db)],
+):
+    try:
+        return add_seats(session, event_id, details.seats)
+    except EventNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
+        ) from None
+    except SeatsLimitExceededError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Available seats would exceed the supported limit.",
+        ) from None
 
 
 @router.post(

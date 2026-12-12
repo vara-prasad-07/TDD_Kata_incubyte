@@ -20,6 +20,12 @@ class EventCreate(BaseModel):
     seats_available: int = Field(strict=True, ge=0, le=2_147_483_647)
 
 
+class AddSeatsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seats: int = Field(strict=True, ge=1, le=2_147_483_647)
+
+
 class EventSearch(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
