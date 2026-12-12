@@ -67,9 +67,10 @@ def test_admin_updates_all_fields_and_preserves_id(update_api):
     assert response.status_code == 200
     data = response.json()
     assert data.pop("id") == event_id
-    assert datetime.fromisoformat(data.pop("starts_at")) == datetime.fromisoformat(payload["starts_at"])
-    assert data == {key: value.strip() if isinstance(value, str) else value
-                    for key, value in payload.items() if key != "starts_at"}
+    expected = event_body()
+    expected_start = datetime.fromisoformat(expected.pop("starts_at"))
+    assert datetime.fromisoformat(data.pop("starts_at")) == expected_start
+    assert data == expected
     with sessions() as session:
         event = session.get(Event, event_id)
         for field, value in data.items():

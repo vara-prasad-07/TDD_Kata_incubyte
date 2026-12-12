@@ -199,6 +199,15 @@ for event-code conflicts, including concurrent requests. A duplicate returns
 `409` and the failed insert is rolled back. Unrelated integrity errors are not
 reported as duplicate codes.
 
+## Admin event updates
+
+`PUT /api/events/{id}` requires an admin bearer token and the full event body,
+using the same validation rules as creation. It returns the updated event with
+its existing ID. Missing events return `404`; duplicate codes return `409` and
+roll back all changes. Available seats are replaced by the submitted value.
+See [event update documentation](docs/api/events.md#put-apieventsid) for the
+request, response, authorization rules, and errors.
+
 ## Application models
 
 `app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
@@ -267,3 +276,11 @@ filters, inclusive ranges, UTC offsets, literal wildcard characters, and invalid
 input. A cleanup kept the test setup explicit and reused the existing event
 response schema. This helped make search behavior precise before documenting it.
 After cleanup, the full PostgreSQL suite passed: **164 tests**.
+For admin event updates, Codex followed red-green-refactor in separate commits:
+33 failing HTTP cases, the authenticated PUT endpoint and transactional update,
+then shared commit/rollback handling and simpler test assertions. Tests cover
+current admin permissions, all editable fields, preserved IDs, full-body and
+field validation, missing events, keeping an event's own code, duplicate-code
+rollback, and concurrent code conflicts. This made the update contract and
+failure behavior reviewable at each TDD stage.
+After refactoring, the full PostgreSQL suite passed: **197 tests**.

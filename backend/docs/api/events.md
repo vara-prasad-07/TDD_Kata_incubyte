@@ -153,3 +153,59 @@ The server generates `id`. Prices are returned as decimal strings.
 - Free events and zero available seats are allowed. Negative prices/seats are rejected.
 - Extra fields, including client-supplied `id`, are rejected. Invalid requests create no event.
 - Creation does not enforce a future start time. The assessment's prohibition on booking past events belongs to the booking API.
+
+## PUT /api/events/{id}
+
+**Purpose:** Update an existing event's editable fields.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+and a current database user with `is_admin: true`. Demotion takes effect on the
+next request, even with an existing token.
+
+**Request:** `id` is a positive integer in the path. No query parameters.
+All seven body fields are required, with the same validation and whitespace
+trimming rules as [event creation](#post-apievents). PUT requires the full body;
+omitting a field returns `422`.
+
+Example: `PUT /api/events/1`
+
+```json
+{
+  "event_code": "CONF-UPDATED",
+  "name": "Updated Python Conference",
+  "venue": "New City Hall",
+  "category": "conference",
+  "starts_at": "2031-06-01T18:00:00+05:30",
+  "ticket_price": "29.95",
+  "seats_available": 50
+}
+```
+
+**Success - 200 OK:** Returns the updated event using the same fields as the
+creation response. The event's `id` stays unchanged; prices are decimal strings.
+
+**Business rules:**
+
+- The event must already exist. PUT does not create an event for an unknown ID.
+- An event may retain its own code. A code used by another event returns `409`;
+  uniqueness remains case-sensitive and is enforced by PostgreSQL.
+- All changes are committed together. A conflicting code rolls back the entire
+  update, including changes to price, seats, and other fields.
+- The event row is locked during the update. Concurrent attempts to assign the
+  same code to different events cannot both succeed.
+- `seats_available` replaces the current available-seat count; it is not an
+  increment. Free events and zero available seats are allowed.
+- Past start times are allowed, consistent with creation. Booking restrictions
+  belong to the booking API.
+- Client-supplied `id`, `is_admin`, and other extra body fields are rejected.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
+| `404 Not Found` | No event has the requested ID: `{"detail": "Event not found."}` |
+| `409 Conflict` | Another event uses the requested code: `{"detail": "Event code already exists."}` |
+| `422 Unprocessable Entity` | Invalid/nonpositive path ID, missing/invalid body fields, extra fields, or malformed JSON. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |

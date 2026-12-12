@@ -48,9 +48,7 @@ def search_events(session: Session, filters: EventSearch) -> list[Event]:
     return list(session.scalars(statement.order_by(Event.starts_at, Event.id)))
 
 
-def create_event(session: Session, details: EventCreate) -> Event:
-    event = Event(**details.model_dump())
-    session.add(event)
+def _commit_event_changes(session: Session) -> None:
     try:
         # The database unique constraint also protects concurrent requests.
         session.commit()
@@ -62,6 +60,12 @@ def create_event(session: Session, details: EventCreate) -> Event:
         ):
             raise EventCodeAlreadyExistsError from None
         raise
+
+
+def create_event(session: Session, details: EventCreate) -> Event:
+    event = Event(**details.model_dump())
+    session.add(event)
+    _commit_event_changes(session)
     return event
 
 
@@ -71,14 +75,5 @@ def update_event(session: Session, event_id: int, details: EventCreate) -> Event
         raise EventNotFoundError
     for field, value in details.model_dump().items():
         setattr(event, field, value)
-    try:
-        session.commit()
-    except IntegrityError as error:
-        session.rollback()
-        if (
-            isinstance(error.orig, UniqueViolation)
-            and error.orig.diag.constraint_name == "events_event_code_key"
-        ):
-            raise EventCodeAlreadyExistsError from None
-        raise
+    _commit_event_changes(session)
     return event

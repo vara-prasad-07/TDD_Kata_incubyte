@@ -1,4 +1,4 @@
-"""Authenticated event listing, search, and admin event creation."""
+"""Authenticated event queries and admin event writes."""
 
 from typing import Annotated
 
