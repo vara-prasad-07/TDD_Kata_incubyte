@@ -54,6 +54,67 @@ creation response. For example:
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## POST /api/bookings/{id}/cancel
+
+**Purpose:** Cancel a confirmed booking before its event starts and restore
+its tickets to available inventory.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+for the user who owns the booking. Admins can cancel their own bookings but
+cannot cancel another user's booking.
+
+**Request:** `id` is a positive integer booking ID. No body or query parameters.
+
+```sh
+curl --request POST 'http://localhost:8000/api/bookings/1/cancel' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 200 OK:** Returns the retained booking with `status: "cancelled"`.
+
+```json
+{
+  "id": 1,
+  "user_id": 7,
+  "event_id": 3,
+  "tickets": 2,
+  "total_price": "39.90",
+  "booked_at": "2030-05-01T12:00:00Z",
+  "status": "cancelled"
+}
+```
+
+**Business rules:**
+
+- The booking must exist and belong to the authenticated user.
+- Cancellation is allowed only while the event's start time is strictly after
+  the current UTC time. Time is checked after acquiring the locks.
+- A confirmed booking changes to cancelled, and its original ticket count is
+  added to the event's current available seats in the same transaction.
+- Booking ID, owner, event, tickets, stored total, and original booking time
+  remain unchanged. The record remains visible in `GET /api/bookings/me`.
+- Cancellation can succeed only once. Repeated requests return `409` and do not
+  restore tickets again; simultaneous cancellation requests follow the same rule.
+- Transactions lock the event before the booking and reload booking state after
+  waiting. This coordinates cancellations with bookings, event writes, and seat
+  additions without losing inventory updates.
+- Restored inventory cannot exceed 2147483647. If earlier admin changes leave
+  insufficient room for returned tickets, cancellation returns `409` and the
+  booking remains confirmed.
+- Rejected requests and failed transactions preserve both status and inventory.
+- Cancelled booking history still prevents event deletion.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user does not own the booking: `{"detail": "Only the booking owner can cancel."}` |
+| `404 Not Found` | Booking does not exist: `{"detail": "Booking not found."}` |
+| `409 Conflict` | `{"detail": "Booking is already cancelled."}`, `{"detail": "Event has already started."}`, or `{"detail": "Restored seats would exceed the supported limit."}` |
+| `422 Unprocessable Entity` | Invalid/nonpositive booking ID. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/events/{id}/book
 
 **Purpose:** Book tickets for an event as the authenticated user.

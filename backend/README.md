@@ -259,6 +259,16 @@ Admins also see only their own bookings. Supplying `user_id` cannot select
 another user's history. See [own bookings documentation](docs/api/bookings.md#get-apibookingsme)
 for the response and authentication errors.
 
+## Booking cancellation
+
+`POST /api/bookings/{id}/cancel` requires the booking owner's bearer token and
+no request body. Before the event starts, it marks the booking cancelled and
+restores its tickets atomically, returning the booking with `200`. Other users,
+including admins, receive `403`. Repeated cancellation, started events, and
+restored-seat overflow return `409` without changes. Booking history and its
+stored total remain intact. See [cancellation documentation](docs/api/bookings.md#post-apibookingsidcancel)
+for the response, errors, and concurrency rules.
+
 ## Application models
 
 `app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
@@ -281,8 +291,8 @@ the booking is cancelled. Deleting an event without bookings is allowed. An API
 that needs to hide booked events should implement an explicit archival policy
 rather than delete booking history.
 
-The booking service implements booking creation and seat reduction atomically;
-cancellation is not implemented yet.
+The booking service implements creation with seat reduction and owner-only
+cancellation with seat restoration atomically.
 Request validation must require whole-number ticket/seat inputs, timezone-aware
 dates, valid emails, and appropriate monetary precision. Authentication must
 normalize emails consistently, hash passwords before storage, and control admin
@@ -372,3 +382,13 @@ ordering with timestamp ties, historical totals, cancelled/past bookings, and
 empty results when other users have bookings. This made the ownership boundary
 explicit and verified that reading history does not alter seats or bookings.
 After refactoring, the full PostgreSQL suite passed: **273 tests**.
+For booking cancellation, Codex followed red-green-refactor with 20 failing HTTP
+cases, owner-only cancellation and atomic ticket restoration, then shared
+booking transaction handling and a small test cleanup. Tests cover ownership
+for regular users and admins, retained history, started events, repeated
+cancellation, invalid IDs, overflow, rollback after flush, simultaneous
+cancellations, and concurrent booking/seat additions. Event-first locking and
+reloading booking state after waiting prevent duplicate returns and lost seat
+updates. PostgreSQL integration tests made these concurrency guarantees
+reviewable alongside the endpoint's authorization and error behavior.
+After refactoring, the full PostgreSQL suite passed: **293 tests**.

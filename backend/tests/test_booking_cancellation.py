@@ -179,11 +179,11 @@ def test_concurrent_cancellations_for_same_event_preserve_both_returns(cancel_ap
         assert session.get(Booking, other_id).status == BookingStatus.CANCELLED
 
 
-@pytest.mark.parametrize("operation,path,payload,expected,status", [
-    ("book", "/api/events/{id}/book", {"tickets": 1}, 4, 201),
-    ("add", "/api/events/{id}/add-seats", {"seats": 3}, 8, 200),
+@pytest.mark.parametrize("path,payload,expected,status", [
+    ("/api/events/{id}/book", {"tickets": 1}, 4, 201),
+    ("/api/events/{id}/add-seats", {"seats": 3}, 8, 200),
 ])
-def test_cancellation_coordinates_with_inventory_writes(cancel_api, operation, path, payload, expected, status):
+def test_cancellation_coordinates_with_inventory_writes(cancel_api, path, payload, expected, status):
     client, sessions, headers, owner_id, event_id, booking_id = cancel_api
     with sessions.begin() as session:
         session.get(User, owner_id).is_admin = True

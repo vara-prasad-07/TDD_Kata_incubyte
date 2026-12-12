@@ -1,4 +1,4 @@
-"""Authenticated booking history."""
+"""Authenticated booking history and owner-only cancellation."""
 
 from typing import Annotated
 

@@ -1,4 +1,4 @@
-"""User booking history and atomic booking creation."""
+"""User booking history and atomic booking and cancellation transactions."""
 
 from datetime import datetime, timezone
 
@@ -30,6 +30,14 @@ def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
     return list(session.scalars(statement))
 
 
+def _commit_booking_changes(session: Session) -> None:
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+
+
 def create_booking(
     session: Session, event_id: int, user_id: int, tickets: int,
 ) -> Booking:
@@ -47,11 +55,7 @@ def create_booking(
     )
     event.seats_available -= tickets
     session.add(booking)
-    try:
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
+    _commit_booking_changes(session)
     return booking
 
 
@@ -77,9 +81,5 @@ def cancel_booking(session: Session, booking_id: int, user_id: int) -> Booking:
 
     booking.status = BookingStatus.CANCELLED
     event.seats_available += booking.tickets
-    try:
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
+    _commit_booking_changes(session)
     return booking
