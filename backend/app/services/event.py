@@ -63,6 +63,11 @@ def _commit_event_changes(session: Session) -> None:
             and error.orig.diag.constraint_name == "events_event_code_key"
         ):
             raise EventCodeAlreadyExistsError from None
+        if (
+            isinstance(error.orig, RestrictViolation)
+            and error.orig.diag.constraint_name == "bookings_event_id_fkey"
+        ):
+            raise EventHasBookingsError from None
         raise
 
 
@@ -88,13 +93,4 @@ def delete_event(session: Session, event_id: int) -> None:
     if event is None:
         raise EventNotFoundError
     session.delete(event)
-    try:
-        session.commit()
-    except IntegrityError as error:
-        session.rollback()
-        if (
-            isinstance(error.orig, RestrictViolation)
-            and error.orig.diag.constraint_name == "bookings_event_id_fkey"
-        ):
-            raise EventHasBookingsError from None
-        raise
+    _commit_event_changes(session)

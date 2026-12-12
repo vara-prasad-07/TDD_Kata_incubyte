@@ -154,6 +154,45 @@ The server generates `id`. Prices are returned as decimal strings.
 - Extra fields, including client-supplied `id`, are rejected. Invalid requests create no event.
 - Creation does not enforce a future start time. The assessment's prohibition on booking past events belongs to the booking API.
 
+## DELETE /api/events/{id}
+
+**Purpose:** Permanently delete an event that has no bookings.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+and a current database user with `is_admin: true`. Regular users cannot delete
+events. Demoting an admin takes effect without issuing a new token.
+
+**Request:** `id` is a positive integer in the path. No body or query parameters.
+
+```sh
+curl --request DELETE 'http://localhost:8000/api/events/1' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 204 No Content:** The event is removed from the database and no
+response body is returned. It no longer appears in event listings or search.
+
+**Business rules:**
+
+- Any booking prevents deletion, including a cancelled booking. Booking history
+  and the event remain unchanged when deletion is rejected.
+- PostgreSQL enforces this restriction atomically. The event row is locked
+  while deleting, and failed deletes are rolled back.
+- Missing events, including events already deleted, return `404`.
+- Concurrent deletes of the same event result in one `204` and one `404`.
+- Events without bookings can be deleted regardless of start time or available seats.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
+| `404 Not Found` | No event has the requested ID: `{"detail": "Event not found."}` |
+| `409 Conflict` | Event has confirmed or cancelled bookings: `{"detail": "Cannot delete an event with bookings."}` |
+| `422 Unprocessable Entity` | Invalid/nonpositive path ID. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## PUT /api/events/{id}
 
 **Purpose:** Update an existing event's editable fields.

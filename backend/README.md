@@ -208,6 +208,15 @@ roll back all changes. Available seats are replaced by the submitted value.
 See [event update documentation](docs/api/events.md#put-apieventsid) for the
 request, response, authorization rules, and errors.
 
+## Admin event deletion
+
+`DELETE /api/events/{id}` requires an admin bearer token. It permanently deletes
+an event without bookings and returns `204` with an empty body. Missing events
+return `404`. Any booking, including a cancelled booking, prevents deletion with
+`409`; the event and booking history remain intact.
+See [event deletion documentation](docs/api/events.md#delete-apieventsid) for
+the request, errors, and concurrency behavior.
+
 ## Application models
 
 `app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
@@ -284,3 +293,11 @@ field validation, missing events, keeping an event's own code, duplicate-code
 rollback, and concurrent code conflicts. This made the update contract and
 failure behavior reviewable at each TDD stage.
 After refactoring, the full PostgreSQL suite passed: **197 tests**.
+For admin event deletion, Codex added 12 failing HTTP cases before implementing
+the endpoint, then committed the passing implementation and refactored shared
+transaction handling. Tests cover authentication, current admin permissions,
+empty success responses, missing/invalid IDs, confirmed and cancelled booking
+protection, and concurrent deletion. Running against PostgreSQL caught the
+specific restriction error that must map to a clear `409`, helping verify that
+booking history remains intact without adding complex test infrastructure.
+After refactoring, the full PostgreSQL suite passed: **209 tests**.
