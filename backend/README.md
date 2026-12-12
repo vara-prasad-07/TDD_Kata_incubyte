@@ -164,7 +164,7 @@ and serve the API over HTTPS in deployment.
 
 ## Admin event creation
 
-`POST /api/events` requires an admin's bearer token. See [API reference](docs/API.md#post-apievents)
+`POST /api/events` requires an admin's bearer token. See [event creation documentation](docs/api/events.md#post-apievents)
 for the body, validation rules, and responses. `get_current_admin` builds on
 `get_current_user`: missing/invalid authentication returns `401`, while an
 authenticated non-admin receives `403`. The current database role is checked
