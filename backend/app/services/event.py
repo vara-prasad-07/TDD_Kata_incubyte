@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from psycopg.errors import UniqueViolation
+from psycopg.errors import RestrictViolation, UniqueViolation
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -18,6 +18,10 @@ class EventCodeAlreadyExistsError(Exception):
 
 class EventNotFoundError(Exception):
     """The requested event does not exist."""
+
+
+class EventHasBookingsError(Exception):
+    """Booking history prevents deleting this event."""
 
 
 def get_upcoming_events(session: Session) -> list[Event]:
@@ -77,3 +81,20 @@ def update_event(session: Session, event_id: int, details: EventCreate) -> Event
         setattr(event, field, value)
     _commit_event_changes(session)
     return event
+
+
+def delete_event(session: Session, event_id: int) -> None:
+    event = session.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise EventNotFoundError
+    session.delete(event)
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        if (
+            isinstance(error.orig, RestrictViolation)
+            and error.orig.diag.constraint_name == "bookings_event_id_fkey"
+        ):
+            raise EventHasBookingsError from None
+        raise
