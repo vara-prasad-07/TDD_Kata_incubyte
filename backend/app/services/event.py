@@ -82,10 +82,15 @@ def create_event(session: Session, details: EventCreate) -> Event:
     return event
 
 
-def update_event(session: Session, event_id: int, details: EventCreate) -> Event:
+def _get_event_for_update(session: Session, event_id: int) -> Event:
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
         raise EventNotFoundError
+    return event
+
+
+def update_event(session: Session, event_id: int, details: EventCreate) -> Event:
+    event = _get_event_for_update(session, event_id)
     for field, value in details.model_dump().items():
         setattr(event, field, value)
     _commit_event_changes(session)
@@ -93,17 +98,13 @@ def update_event(session: Session, event_id: int, details: EventCreate) -> Event
 
 
 def delete_event(session: Session, event_id: int) -> None:
-    event = session.get(Event, event_id, with_for_update=True)
-    if event is None:
-        raise EventNotFoundError
+    event = _get_event_for_update(session, event_id)
     session.delete(event)
     _commit_event_changes(session)
 
 
 def add_seats(session: Session, event_id: int, seats: int) -> Event:
-    event = session.get(Event, event_id, with_for_update=True)
-    if event is None:
-        raise EventNotFoundError
+    event = _get_event_for_update(session, event_id)
     if event.seats_available + seats > 2_147_483_647:
         raise SeatsLimitExceededError
     event.seats_available += seats

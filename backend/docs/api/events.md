@@ -157,6 +157,56 @@ The server generates `id`. Prices are returned as decimal strings.
 - Extra fields, including client-supplied `id`, are rejected. Invalid requests create no event.
 - Creation does not enforce a future start time. The assessment's prohibition on booking past events belongs to the booking API.
 
+## POST /api/events/{id}/add-seats
+
+**Purpose:** Increase an event's available seats.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+and a current database user with `is_admin: true`. Regular users cannot add seats.
+Demotion takes effect on the next request, even with an existing token.
+
+**Request:** `id` is a positive integer event ID. No query parameters.
+
+```json
+{
+  "seats": 3
+}
+```
+
+`seats` is required and must be a JSON integer from 1 to 2147483647. Strings,
+booleans, fractions, null, zero, negative values, and extra fields are rejected.
+
+**Success - 200 OK:** Returns the updated event using the same fields as
+`GET /api/events`. For example, adding 3 seats to an event with 5 available seats
+returns `seats_available: 8`. Other event fields remain unchanged.
+
+**Business rules:**
+
+- The submitted count is added to current available seats. It does not replace
+  the existing count, as the full [PUT update](#put-apieventsid) does.
+- The resulting inventory must not exceed 2147483647. An overflow returns `409`
+  without changing the event.
+- Sold-out events can receive additional seats. Past events can also receive
+  seats; the booking endpoint still rejects events that have started.
+- Existing bookings, their totals, and their statuses remain unchanged.
+- The event row is locked during the increment, coordinating with booking,
+  updates, deletion, and other seat additions to prevent lost inventory changes.
+- The increment is committed atomically; a failed transaction leaves inventory
+  unchanged.
+- Each successful request adds seats again. There is no idempotency key, so
+  retrying a successful request can add the same number of seats again.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
+| `404 Not Found` | Event does not exist: `{"detail": "Event not found."}` |
+| `409 Conflict` | Resulting inventory is too large: `{"detail": "Available seats would exceed the supported limit."}` |
+| `422 Unprocessable Entity` | Invalid/nonpositive event ID, missing/invalid seat count, extra fields, or malformed JSON. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## DELETE /api/events/{id}
 
 **Purpose:** Permanently delete an event that has no bookings.

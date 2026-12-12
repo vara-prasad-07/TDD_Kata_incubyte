@@ -217,6 +217,16 @@ return `404`. Any booking, including a cancelled booking, prevents deletion with
 See [event deletion documentation](docs/api/events.md#delete-apieventsid) for
 the request, errors, and concurrency behavior.
 
+## Adding event seats
+
+`POST /api/events/{id}/add-seats` requires an admin bearer token and accepts
+`{"seats": 3}`. It adds to the current available-seat count and returns the
+updated event with `200`. Seat counts must be positive JSON integers; an
+increment exceeding the supported inventory limit returns `409` without changes.
+Row locking coordinates increments with bookings and other event writes.
+See [add-seats documentation](docs/api/events.md#post-apieventsidadd-seats) for
+the request, validation, errors, and retry behavior.
+
 ## Event booking
 
 `POST /api/events/{id}/book` accepts `{"tickets": 2}` with a user's bearer token.
@@ -337,3 +347,11 @@ against PostgreSQL while keeping the endpoint tests in one straightforward file.
 After refactoring, the full PostgreSQL suite passed: **236 tests**. The migration
 was also verified in an isolated test schema: an existing total was preserved
 and the largest supported booking total was stored successfully.
+For admin seat additions, Codex wrote 27 failing HTTP cases, implemented the
+row-locked increment, and refactored the shared locked-event lookup across
+updates, deletion, and seat additions in separate TDD commits. Tests cover
+current admin permissions, strict counts, sold-out events, inventory overflow,
+existing booking preservation, rollback, simultaneous increments, and an
+increment racing with a booking. PostgreSQL integration tests helped verify
+that seat additions preserve inventory under concurrent requests.
+After refactoring, the full PostgreSQL suite passed: **263 tests**.
