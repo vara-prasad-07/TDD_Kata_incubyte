@@ -4,12 +4,12 @@ from datetime import datetime, timezone
 
 from psycopg.errors import UniqueViolation
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Event
-from app.schemas.event import EventCreate
+from app.schemas.event import EventCreate, EventSearch
 
 
 class EventCodeAlreadyExistsError(Exception):
@@ -23,6 +23,25 @@ def get_upcoming_events(session: Session) -> list[Event]:
         .order_by(Event.starts_at, Event.id)
     )
     return list(session.scalars(statement))
+
+
+def search_events(session: Session, filters: EventSearch) -> list[Event]:
+    statement = select(Event)
+    if filters.name is not None:
+        statement = statement.where(Event.name.icontains(filters.name, autoescape=True))
+    if filters.venue is not None:
+        statement = statement.where(Event.venue.icontains(filters.venue, autoescape=True))
+    if filters.category is not None:
+        statement = statement.where(func.lower(Event.category) == filters.category.lower())
+    if filters.date_from is not None:
+        statement = statement.where(Event.starts_at >= filters.date_from)
+    if filters.date_to is not None:
+        statement = statement.where(Event.starts_at <= filters.date_to)
+    if filters.min_price is not None:
+        statement = statement.where(Event.ticket_price >= filters.min_price)
+    if filters.max_price is not None:
+        statement = statement.where(Event.ticket_price <= filters.max_price)
+    return list(session.scalars(statement.order_by(Event.starts_at, Event.id)))
 
 
 def create_event(session: Session, details: EventCreate) -> Event:

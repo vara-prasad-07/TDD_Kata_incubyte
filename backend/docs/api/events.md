@@ -29,6 +29,63 @@ below for event creation (`id`, `event_code`, `name`, `venue`, `category`,
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## GET /api/events/search
+
+**Purpose:** Search events by name, venue, category, date range, or price range.
+
+**Authentication:** Requires `Authorization: Bearer <access_token>` for an
+existing user. Both regular users and admins can search.
+
+**Request:** No body. All query parameters are optional.
+
+| Parameter | Meaning / validation |
+| --- | --- |
+| `name` | Case-insensitive partial name match; trimmed, nonblank, maximum 200 characters. |
+| `venue` | Case-insensitive partial venue match; trimmed, nonblank, maximum 255 characters. |
+| `category` | Case-insensitive exact category match; trimmed, nonblank, maximum 50 characters. |
+| `date_from` | Inclusive earliest `starts_at`; timezone-aware ISO 8601 date/time with `Z` or a UTC offset. |
+| `date_to` | Inclusive latest `starts_at`; timezone-aware ISO 8601 date/time with `Z` or a UTC offset. |
+| `min_price` | Inclusive minimum ticket price; finite, nonnegative decimal. |
+| `max_price` | Inclusive maximum ticket price; finite, nonnegative decimal. |
+
+Example using curl (replace the token):
+
+```sh
+curl --get 'http://localhost:8000/api/events/search' \
+  --header 'Authorization: Bearer <access_token>' \
+  --data-urlencode 'name=Python' \
+  --data-urlencode 'venue=City' \
+  --data-urlencode 'category=conference' \
+  --data-urlencode 'date_from=2030-06-01T00:00:00+05:30' \
+  --data-urlencode 'date_to=2030-06-30T23:59:59+05:30' \
+  --data-urlencode 'min_price=0' \
+  --data-urlencode 'max_price=50.00'
+```
+
+URL-encode query values, especially `+` in timezone offsets (`%2B`).
+
+**Success - 200 OK:** A JSON array with the same event fields as `GET /api/events`.
+Prices are returned as decimal strings. No matches returns `[]`.
+
+**Business rules:**
+
+- Supplied filters are combined with AND: an event must match every filter.
+- No filters returns all events, including past and sold-out events. To restrict
+  the search by time, supply `date_from` and/or `date_to`.
+- Results are ordered by `starts_at` ascending, then `id` for matching times.
+- Date/time comparisons respect UTC offsets. Both range bounds are inclusive;
+  equal lower and upper bounds are allowed.
+- `date_from` must not be after `date_to`; `min_price` must not exceed `max_price`.
+- `%` and `_` in text filters are literal characters, not wildcard operators.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `422 Unprocessable Entity` | Invalid query values, blank text filters, dates without timezone information, negative/nonfinite prices, or reversed ranges. Uses the [common validation error format](../API.md#common-errors). |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/events
 
 **Purpose:** Create an event.

@@ -162,6 +162,16 @@ Access tokens expire and require another login; refresh tokens and a logout
 revocation list are not implemented. Apply login rate limits at the API gateway
 and serve the API over HTTPS in deployment.
 
+## Event listing and search
+
+`GET /api/events` lists upcoming events for authenticated users.
+`GET /api/events/search` searches events using optional `name`, `venue`,
+`category`, `date_from`, `date_to`, `min_price`, and `max_price` query parameters.
+Search includes past events and combines supplied filters with AND. Both routes
+return event arrays in chronological order and require a bearer token.
+See the [Events API reference](docs/api/events.md) for matching rules,
+inclusive range boundaries, validation, and a search example.
+
 ## Admin event creation
 
 `POST /api/events` requires an admin's bearer token. See [event creation documentation](docs/api/events.md#post-apievents)
@@ -250,3 +260,10 @@ creation tests, then the endpoint and transactional service. Refactoring
 simplified PostgreSQL conflict handling. New tests cover permissions, event
 persistence, invalid fields, and concurrent duplicate codes.
 After refactoring, the full PostgreSQL suite passed: **126 tests**.
+For event search, Codex wrote HTTP tests before implementing the endpoint:
+all 31 cases failed with 404, then passed after adding validated query filters
+and SQLAlchemy queries. The tests cover authentication, each filter, combined
+filters, inclusive ranges, UTC offsets, literal wildcard characters, and invalid
+input. A cleanup kept the test setup explicit and reused the existing event
+response schema. This helped make search behavior precise before documenting it.
+After cleanup, the full PostgreSQL suite passed: **164 tests**.

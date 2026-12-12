@@ -1,9 +1,9 @@
-"""Event creation input and public event response."""
+"""Event creation and search inputs, and the shared event response."""
 
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
 class EventCreate(BaseModel):
@@ -18,6 +18,32 @@ class EventCreate(BaseModel):
         ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
     seats_available: int = Field(strict=True, ge=0, le=2_147_483_647)
+
+
+class EventSearch(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    venue: str | None = Field(default=None, min_length=1, max_length=255)
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+    date_from: AwareDatetime | None = None
+    date_to: AwareDatetime | None = None
+    min_price: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
+    max_price: Decimal | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_ranges(self):
+        if (
+            self.date_from is not None and self.date_to is not None
+            and self.date_from > self.date_to
+        ):
+            raise ValueError("date_from must be on or before date_to.")
+        if (
+            self.min_price is not None and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price must be less than or equal to max_price.")
+        return self
 
 
 class EventResponse(BaseModel):

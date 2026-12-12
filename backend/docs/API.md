@@ -13,6 +13,7 @@ authentication requirements, responses, and business rules.
 | [Authentication](api/auth.md#post-apiauthlogin) | `POST /api/auth/login` | Public |
 | [Events](api/events.md#post-apievents) | `POST /api/events` | Admin bearer token |
 | [Events](api/events.md#get-apievents) | `GET /api/events` | Authenticated bearer token |
+| [Event search](api/events.md#get-apieventssearch) | `GET /api/events/search` | Authenticated bearer token |
 
 Add future endpoints to their feature file and this index.
 
