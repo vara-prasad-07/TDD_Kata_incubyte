@@ -3,9 +3,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.auth import router as auth_router
+from app.api.events import router as events_router
 
 app = FastAPI(title="kata_backend")
 app.include_router(auth_router)
+app.include_router(events_router)
 
 
 @app.exception_handler(RequestValidationError)
