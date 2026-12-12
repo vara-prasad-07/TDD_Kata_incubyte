@@ -16,6 +16,10 @@ class EventCodeAlreadyExistsError(Exception):
     """An event already uses this event code."""
 
 
+class EventNotFoundError(Exception):
+    """The requested event does not exist."""
+
+
 def get_upcoming_events(session: Session) -> list[Event]:
     statement = (
         select(Event)
@@ -49,6 +53,25 @@ def create_event(session: Session, details: EventCreate) -> Event:
     session.add(event)
     try:
         # The database unique constraint also protects concurrent requests.
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        if (
+            isinstance(error.orig, UniqueViolation)
+            and error.orig.diag.constraint_name == "events_event_code_key"
+        ):
+            raise EventCodeAlreadyExistsError from None
+        raise
+    return event
+
+
+def update_event(session: Session, event_id: int, details: EventCreate) -> Event:
+    event = session.get(Event, event_id, with_for_update=True)
+    if event is None:
+        raise EventNotFoundError
+    for field, value in details.model_dump().items():
+        setattr(event, field, value)
+    try:
         session.commit()
     except IntegrityError as error:
         session.rollback()

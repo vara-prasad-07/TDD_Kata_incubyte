@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin, get_current_user
@@ -10,9 +10,11 @@ from app.db.session import get_db
 from app.schemas.event import EventCreate, EventResponse, EventSearch
 from app.services.event import (
     EventCodeAlreadyExistsError,
+    EventNotFoundError,
     create_event,
     get_upcoming_events,
     search_events,
+    update_event,
 )
 
 
@@ -63,6 +65,35 @@ def find_events(
 def add_event(details: EventCreate, session: Annotated[Session, Depends(get_db)]):
     try:
         return create_event(session, details)
+    except EventCodeAlreadyExistsError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Event code already exists."
+        ) from None
+
+
+@router.put(
+    "/{id}",
+    response_model=EventResponse,
+    dependencies=[Depends(get_current_admin)],
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Admin access required"},
+        404: {"description": "Event not found"},
+        409: {"description": "Event code already exists"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def edit_event(
+    event_id: Annotated[int, Path(alias="id", gt=0)],
+    details: EventCreate,
+    session: Annotated[Session, Depends(get_db)],
+):
+    try:
+        return update_event(session, event_id, details)
+    except EventNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
+        ) from None
     except EventCodeAlreadyExistsError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Event code already exists."
