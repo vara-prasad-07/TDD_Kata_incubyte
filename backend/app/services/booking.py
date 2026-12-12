@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from app.models import Booking, Event
-from app.schemas.booking import BookingRequest
 from app.services.event import EventNotFoundError
 
 
@@ -14,7 +13,7 @@ class BookingConflictError(Exception):
 
 
 def create_booking(
-    session: Session, event_id: int, user_id: int, details: BookingRequest,
+    session: Session, event_id: int, user_id: int, tickets: int,
 ) -> Booking:
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
@@ -22,13 +21,13 @@ def create_booking(
     # Check time and inventory after acquiring the lock, including any lock wait.
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")
-    if details.tickets > event.seats_available:
+    if tickets > event.seats_available:
         raise BookingConflictError("Not enough seats available.")
     booking = Booking(
-        user_id=user_id, event_id=event_id, tickets=details.tickets,
-        total_price=event.ticket_price * details.tickets,
+        user_id=user_id, event_id=event_id, tickets=tickets,
+        total_price=event.ticket_price * tickets,
     )
-    event.seats_available -= details.tickets
+    event.seats_available -= tickets
     session.add(booking)
     try:
         session.commit()

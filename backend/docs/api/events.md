@@ -4,6 +4,9 @@
 
 ## GET /api/events
 
+To book tickets for an event, see
+[`POST /api/events/{id}/book`](bookings.md#post-apieventsidbook).
+
 **Purpose:** List upcoming events.
 
 **Authentication:** Requires `Authorization: Bearer <access_token>` for an

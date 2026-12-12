@@ -217,6 +217,29 @@ return `404`. Any booking, including a cancelled booking, prevents deletion with
 See [event deletion documentation](docs/api/events.md#delete-apieventsid) for
 the request, errors, and concurrency behavior.
 
+## Event booking
+
+`POST /api/events/{id}/book` accepts `{"tickets": 2}` with a user's bearer token.
+It returns `201` with a confirmed booking and reduces available seats atomically.
+Past/started events and insufficient seats return `409`. The user and total price
+come from authentication and the event; clients cannot override them.
+See [booking documentation](docs/api/bookings.md#post-apieventsidbook) for the
+response, validation, price history, concurrency, and retry behavior.
+
+For an existing database, apply the booking-total migration once before using
+the endpoint. From `backend/`, run with psql configured for your application
+database (the same host, user, and database as `backend/.env`):
+
+```powershell
+psql -v ON_ERROR_STOP=1 -f migrations/001_widen_booking_total.sql
+```
+
+psql does not load `.env` automatically; set its PostgreSQL connection variables
+in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
+`bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)` without changing
+stored values. `create_all` does not update an existing column. Fresh databases
+created from the current models already have the new precision.
+
 ## Application models
 
 `app.models` exports `User`, `Event`, `Booking`, and `BookingStatus`.
@@ -239,7 +262,8 @@ the booking is cancelled. Deleting an event without bookings is allowed. An API
 that needs to hide booked events should implement an explicit archival policy
 rather than delete booking history.
 
-These models describe storage; they do not execute bookings or cancellations.
+The booking service implements booking creation and seat reduction atomically;
+cancellation is not implemented yet.
 Request validation must require whole-number ticket/seat inputs, timezone-aware
 dates, valid emails, and appropriate monetary precision. Authentication must
 normalize emails consistently, hash passwords before storage, and control admin
@@ -301,3 +325,15 @@ protection, and concurrent deletion. Running against PostgreSQL caught the
 specific restriction error that must map to a clear `409`, helping verify that
 booking history remains intact without adding complex test infrastructure.
 After refactoring, the full PostgreSQL suite passed: **209 tests**.
+For ticket booking, Codex followed red-green-refactor in separate commits:
+27 failing HTTP cases, row-locked booking creation and seat reduction, then a
+service signature independent of the HTTP request schema and API documentation.
+Tests cover current-user ownership, strict ticket counts, price history, free
+events, maximum supported totals, started and missing events, insufficient
+inventory, rollback after flushed writes, and concurrent bookings. A test for
+large valid bookings motivated a wider total-price column and a migration for
+existing databases. This helped check inventory and persistence guarantees
+against PostgreSQL while keeping the endpoint tests in one straightforward file.
+After refactoring, the full PostgreSQL suite passed: **236 tests**. The migration
+was also verified in an isolated test schema: an existing total was preserved
+and the largest supported booking total was stored successfully.

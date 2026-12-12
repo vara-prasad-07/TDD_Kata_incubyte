@@ -44,7 +44,7 @@ def book_event(
     session: Annotated[Session, Depends(get_db)],
 ):
     try:
-        return create_booking(session, event_id, user.id, details)
+        return create_booking(session, event_id, user.id, details.tickets)
     except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."

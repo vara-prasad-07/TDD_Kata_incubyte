@@ -16,6 +16,7 @@ authentication requirements, responses, and business rules.
 | [Event search](api/events.md#get-apieventssearch) | `GET /api/events/search` | Authenticated bearer token |
 | [Event updates](api/events.md#put-apieventsid) | `PUT /api/events/{id}` | Admin bearer token |
 | [Event deletion](api/events.md#delete-apieventsid) | `DELETE /api/events/{id}` | Admin bearer token |
+| [Event booking](api/bookings.md#post-apieventsidbook) | `POST /api/events/{id}/book` | Authenticated bearer token |
 
 Add future endpoints to their feature file and this index.
 
