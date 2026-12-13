@@ -398,6 +398,7 @@ function Order({ initial }) {
   const path = "/events/" + event.id;
   function book(e) {
     e.preventDefault();
+    if (!valid || closed(event)) return;
     run(async () => {
       try {
         const booking = await post(path + "/book", {
@@ -494,7 +495,7 @@ function Order({ initial }) {
                 )}
               </div>
               <strong>
-                {valid ? money(total(event.ticket_price, count)) : "�"}
+                {valid ? money(total(event.ticket_price, Number(count))) : "�"}
               </strong>
             </div>
           </>

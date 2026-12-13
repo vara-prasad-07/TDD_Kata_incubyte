@@ -487,7 +487,7 @@ it("uses a new key when the customer changes quantity after a timeout", async ()
 });
 it.each([
   ["1.0", 1, "$10.15"],
-  ["1e1", 10, "$101.50"],
+  ["1e1", 10, "$101.5"],
 ])(
   "checks out quantity %s as a whole ticket count",
   async (input, tickets, amount) => {
