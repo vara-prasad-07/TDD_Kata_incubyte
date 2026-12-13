@@ -1,82 +1,157 @@
-# IRL event ticket booking
+# IRL | Event ticket booking
 
 [![CI](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml)
 
-Customers can search events, book seats and cancel eligible bookings. Administrators can manage events, add seats and review bookings.
+[Live application](https://incubyteassessmentkata.netlify.app/) · [Interactive API](https://incubyte-backend-seven.vercel.app/docs) · [API reference](backend/docs/API.md) · [Assessment brief](Event%20Ticket%20Booking%20System%20Incubyte%20Assessment.pdf)
+
+IRL lets customers find events by city, name, venue, category, date and price. Customers can book multiple seats, view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
+
+The React and Tailwind frontend calls a FastAPI service backed by PostgreSQL. The API checks ownership and permissions, rejects duplicate event codes and locks the event row when inventory changes. Each booking retains its original total, even if an administrator changes the ticket price later. Cancelling a booking returns its seats exactly once.
+
+[Docker demo](#quick-start-for-judges) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Screenshots](#screenshots) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
 
 ## Quick start for judges
 
-Start Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. From the repository root, run one command.
+Install Docker Desktop or Docker Engine with Compose v2.20 or later. Start the demo from the repository root.
 
 ```sh
 docker compose up --build
 ```
 
-Keep the terminal open. When the app logs `Application startup complete`, open **[IRL at localhost:8088](http://localhost:8088)**. The first build downloads dependencies and may take several minutes. Docker builds React, starts FastAPI and PostgreSQL 16, runs migrations and loads seven sample events. No local Python, Node.js, database setup or `.env` file is required.
+Open [IRL on port 8088](http://localhost:8088) when the app logs `Application startup complete`. The [Compose demo](compose.yaml) builds the frontend and runs FastAPI and PostgreSQL 16. It creates seven sample events and two accounts on first startup. No local `.env` file is needed.
 
-| Demo account | Email | Password |
+| Docker demo only | Email | Password |
 | --- | --- | --- |
 | Customer | `customer@example.com` | `Demo1234!` |
 | Administrator | `admin@example.com` | `Demo1234!` |
 
-1. Sign in as the customer. Choose **Mumbai** for a sample concert or **All cities** for the full catalogue. Book an available event and cancel it from **My bookings**. Open the profile icon and check **My cancellations**.
-2. Sign out and use the administrator account to create an event, add seats or review bookings.
-3. Explore the [interactive API documentation](http://localhost:8088/docs) or the [API reference](backend/docs/API.md).
+1. Sign in as the customer, select **All cities** and book two seats for an available event.
+2. Open **My bookings**, cancel the booking and check **My cancellations** under your profile.
+3. Sign in as the administrator. Open **Manage events** to add seats, then check the event's booking report.
 
-Use the location pin in the customer header to switch cities. The app remembers the choice for this account on this browser without asking for GPS access. City selection filters discovery only. Booking history and admin reports still cover every city. Older events without a city appear under **All cities** until an admin edits them.
+[Swagger UI](http://localhost:8088/docs) runs on the same port. If port 8088 is busy, set `IRL_PORT` before starting Compose. Press Ctrl+C and run `docker compose down` to stop. The database volume persists. Use `docker compose down --volumes` only to erase the demo data and start over.
 
-This is a local demo with public sample credentials. Only the web port is published, on the loopback interface. If port 8088 is busy, set `IRL_PORT` to another free port before running the command.
+## Manual setup
 
-- Run `docker compose logs app` to troubleshoot startup.
-- Press **Ctrl+C** to stop. Run `docker compose down` to remove the stopped containers. The next start keeps changes, including changed passwords. Sign in again after restarting the app.
-- Run `docker compose down --volumes` **only to erase the demo database**. The next start restores the original accounts and events.
+Use Python 3.11, PostgreSQL 16 and Node.js 24. The commands below use PowerShell. Start each terminal in the repository root.
 
-For development without Docker, follow the [FastAPI and PostgreSQL setup](backend/README.md) and [React setup and screenshots](frontend/README.md).
+### 1. Create local databases
 
-## Continuous integration
+In pgAdmin or `psql`, connect to the `postgres` database as a user with permission to create databases. Run each statement once. The second database is for tests.
 
-[GitHub Actions](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml) runs [the CI workflow](.github/workflows/ci.yml) on every push and on pull requests targeting `main`. You can also select **Run workflow** on that page. Each run starts three independent jobs.
+```sql
+CREATE DATABASE tickets;
+CREATE DATABASE tickets_test;
+```
 
-| Job | Required checks | Minimum coverage |
-| --- | --- | --- |
-| Backend | PostgreSQL 16 migration tests, application tests, Ruff lint | 90% of Python statements in `app` and `main.py` |
-| Frontend | Vitest, ESLint, Prettier and a Vite production build | 75% of lines in frontend source files |
-| Demo | Build and start Docker Compose, check the UI and deep links, sign in with both accounts and find bookable events | Smoke test |
-
-The backend uses Python 3.11. The database and its test-only password last for one job. CI checks that `TEST_DATABASE_URL` is set before running Pytest because the local fixtures skip database tests when it is missing. Ruff formatting reports existing differences without failing the job. The frontend uses Node.js 24 and installs the versions in the npm lockfile.
-
-The backend job runs a separate **PostgreSQL migrations** step against populated
-legacy tables. It tests the maximum booking total, booking and seat retries after
-a repeat upgrade, and rollback. The step lists individual tests and saves
-`migrations.xml` in `backend-reports`. See the [database upgrade procedure](backend/README.md#upgrade-an-existing-database).
-
-### Read a test report
-
-Open a run and select either job to see test results and coverage in the logs. Under **Artifacts**, download `backend-reports` or `frontend-reports`. Extract the archive and open `coverage/index.html` to inspect individual files. The XML file contains the test results in JUnit format. If a job fails before running tests, check the first failed step in its log.
-
-### Run the checks locally
-
-After configuring a separate PostgreSQL test database in `backend/.env`, run these commands from the repository root in PowerShell.
+### 2. Configure the backend
 
 ```powershell
 cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-python -m pytest -v tests/test_migrations.py --junitxml=reports/migrations.xml
-python -m pytest -q -rs --ignore=tests/test_migrations.py --junitxml=reports/pytest.xml --cov=app --cov=main --cov-report=term-missing --cov-report=html:reports/coverage --cov-fail-under=90
-python -m ruff check .
-cd ../frontend
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Copy the generated value into `JWT_SECRET_KEY` in `backend/.env`. Set `APP_ENV=local` and use the PostgreSQL credentials from step 1. Replace the placeholders below with local values.
+
+```dotenv
+APP_ENV=local
+PGHOST=localhost
+PGPORT=5432
+PGDATABASE=tickets
+PGUSER=postgres
+PGPASSWORD=<local-password>
+JWT_SECRET_KEY=<generated-key>
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+TEST_DATABASE_URL=postgresql://postgres:<encoded-password>@localhost:5432/tickets_test
+```
+
+### 3. Start FastAPI
+
+From `backend/`, initialize an **empty** database once. For an existing installation, follow the [upgrade procedure](backend/README.md#upgrade-an-existing-database).
+
+```powershell
+python -c "import app.models; from app.db import Base, engine; Base.metadata.create_all(engine)"
+```
+
+Optionally run `python sample_events.py` for sample events and `python create_admin.py` to create an administrator. Register customer accounts through the app.
+
+```powershell
+python -m uvicorn main:app --reload
+```
+
+Check [API health](http://127.0.0.1:8000/health) or open [Swagger UI](http://127.0.0.1:8000/docs). Keep this terminal running.
+
+### 4. Start React
+
+Start Vite in the second terminal.
+
+```powershell
+cd frontend
 npm ci
+npm run dev
+```
+
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to the local FastAPI server.
+
+## Environment variables
+
+| Setting | Local development | Hosted application |
+| --- | --- | --- |
+| Backend `APP_ENV` | `local` uses the five `PG` fields above | `production` requires `DATABASE_URL` |
+| Backend `DATABASE_URL` | Ignored in local mode | Full Neon URL including SSL parameters, stored in Vercel |
+| Backend `JWT_SECRET_KEY` | Private key of at least 32 bytes | Separate production key in Vercel |
+| Backend `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Defaults to 30 | Same default, configurable from 1 to 1440 |
+| Backend `TEST_DATABASE_URL` | Disposable test database only | Leave unset |
+| Frontend `IRL_API` | [Development](frontend/.env.development) uses `http://127.0.0.1:8000` | [Production](frontend/.env.production) uses `https://incubyte-backend-seven.vercel.app` |
+
+If `APP_ENV` is omitted, `auto` prefers `DATABASE_URL` and falls back to the local connection fields. Shell variables override values in `backend/.env`. See the [environment template](backend/.env.example). Percent-encode special characters in URL passwords. Keep database credentials and signing keys out of Git and frontend settings.
+
+**Preview uses the live API by default.** To test a production build locally, set `$env:IRL_API = 'http://127.0.0.1:8000'` before running `npm run build` and `npm run preview` in the same terminal. Use an origin without `/api`.
+
+[Backend setup and Vercel settings](backend/README.md) · [Frontend setup and Netlify settings](frontend/README.md) · [Auth](backend/docs/api/auth.md) · [Events](backend/docs/api/events.md) · [Bookings](backend/docs/api/bookings.md)
+
+## Screenshots
+
+| Explore events | Admin dashboard |
+| --- | --- |
+| ![Customer event catalogue](frontend/screens/explore.png) | ![Administrator dashboard](frontend/screens/dashboard.png) |
+
+[Ticket selection](frontend/screens/event.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
+
+## Test report
+
+Local run on 13 December 2026 with a separate PostgreSQL test database.
+
+| Suite | Result | Coverage |
+| --- | --- | --- |
+| Backend · pytest | 443 passed | 99.00% of statements |
+| Frontend · Vitest | 54 passed | 89.33% of lines |
+
+To reproduce the results, stop the development servers and use the two terminals from the manual setup. Database integration tests skip when `TEST_DATABASE_URL` is missing. The test user needs permission to create schemas in `tickets_test`.
+
+```powershell
+# backend/ with the virtual environment active
+python -m pytest -q -rs --cov=app --cov=main --cov-report=term --cov-fail-under=90
+python -m ruff check .
+```
+
+```powershell
+# frontend/
 npm run test:ci
 npm run lint
 npm run build
 ```
 
-The optional [Chromium integration test](frontend/README.md#test-report) runs separately.
-
-For a new business rule, write a test and verify that it fails for the expected reason. Commit the test, implement the rule, then refactor with the tests passing. Push the commits together to let CI verify the final state while retaining the TDD history.
+[GitHub Actions](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml) runs the [migration tests](backend/tests/test_migrations.py) separately and checks the Docker demo. Download `backend-reports` and `frontend-reports` from a workflow run for JUnit results and HTML coverage. The [Chromium integration test](frontend/README.md#test-report) runs separately.
 
 ## My AI Usage
 
-OpenAI Codex helped configure GitHub Actions, measure coverage and check the workflow against the existing test suites. Reviewing the database fixtures with Codex revealed that a missing test database URL could silently skip integration tests. The workflow now checks the URL before running Pytest. Measuring coverage also identified the admin interface as a priority for more tests.
+I used OpenAI Codex to turn booking rules into test cases, implement FastAPI handlers and React screens, and configure CI. For example, the seat inventory work started with a [failing cancellation test](https://github.com/vara-prasad-07/TDD_Kata_incubyte/commit/b937b7bd1059dfbc365d55221d2a47296372a05b). The [fix](https://github.com/vara-prasad-07/TDD_Kata_incubyte/commit/ef527b00150b6c018d05be64ca66886b0dab6776) reserved capacity for tickets that could still be cancelled. A [refactor](https://github.com/vara-prasad-07/TDD_Kata_incubyte/commit/310ff63ec272b69e0c284f38e091fc3c71b904e2) then shared the capacity check across both operations.
 
-See the [frontend development notes](frontend/README.md#my-ai-usage) and [saved conversations](prompts/) for more context.
+Codex helped me try edge cases quickly. The most useful finding came from reviewing the test fixtures together. A missing test database URL let the suite finish while skipping PostgreSQL integration tests. I added a [CI check](.github/workflows/ci.yml) for that variable so a passing run includes the database checks. I also used Chromium to check customer and admin layouts at desktop and mobile widths.
+
+[Saved conversations](prompts/) · [Backend notes](backend/README.md#my-ai-usage) · [Frontend notes](frontend/README.md#my-ai-usage)
