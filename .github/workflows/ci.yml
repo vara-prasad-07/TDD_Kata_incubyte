@@ -97,3 +97,15 @@ jobs:
           name: frontend-reports
           path: frontend/reports/
           if-no-files-found: error
+
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the judge demo
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Check frontend, demo accounts and events
+        run: python3 .github/demo_smoke.py
+      - if: failure()
+        run: docker compose logs
