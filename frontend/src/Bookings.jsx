@@ -1,6 +1,12 @@
-import { Pager } from "./Pager";
+import { Pager, pageNumber } from "./Pager";
 import { useState, useRef, useEffect, useCallback } from "react";
-import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useParams,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { CircleCheck, Ticket, CircleX, Copy } from "lucide-react";
 import { api, Load, useAction } from "./api";
 import { past, poster, money, when } from "./events";
@@ -48,12 +54,13 @@ export function Confirm({ title, children, onConfirm, pending }) {
 }
 export function History() {
   useClock();
-  const { search } = useLocation();
-  const group = new URLSearchParams(search).get("group");
-  const [tab, set] = useState(
-    ["past", "cancelled"].includes(group) ? group : "upcoming",
-  );
-  const [page, go] = useState(1);
+  const [params, navigate] = useSearchParams();
+  const group = params.get("group");
+  const tab = ["past", "cancelled"].includes(group) ? group : "upcoming";
+  const page = pageNumber(params);
+  function go(number) {
+    navigate({ group: tab, page: String(number) });
+  }
   const [notice, notify] = useState("");
   const [showCancellation, setShowCancellation] = useState(false);
   const finishCancellation = useCallback(() => setShowCancellation(false), []);
@@ -71,8 +78,7 @@ export function History() {
                   key={key}
                   aria-pressed={key === tab}
                   onClick={() => {
-                    go(1);
-                    set(key);
+                    navigate({ group: key });
                     notify("");
                   }}
                 >

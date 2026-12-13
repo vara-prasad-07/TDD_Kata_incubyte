@@ -892,7 +892,7 @@ it("opens personal cancellations from the profile icon", async () => {
   };
   const user = start("/events/1", {
     "/api/events/1": event,
-    "/api/bookings/me?group=upcoming&page=1": history,
+    "/api/bookings/me?group=upcoming&page=1&page_size=1": history,
     "/api/bookings/me?group=cancelled&page=1": {
       ...history,
       items: [{ event, id: 7, tickets: 1, total_price: "10.15" }],
@@ -900,6 +900,13 @@ it("opens personal cancellations from the profile icon", async () => {
   });
   await user.click(await screen.findByRole("link", { name: "My profile" }));
   expect(screen.getByText("me@example.com")).toBeTruthy();
+  expect(
+    (await screen.findByRole("link", { name: /Upcoming bookings/ }))
+      .textContent,
+  ).toContain("2");
+  expect(
+    screen.getByRole("link", { name: /Past bookings/ }).textContent,
+  ).toContain("3");
   await user.click(
     await screen.findByRole("link", { name: /My cancellations/ }),
   );
@@ -914,7 +921,7 @@ it.each([true, false])(
     const user = start(isAdmin ? "/admin/new" : "/events/1", {
       "/api/auth/me": { ...admin, is_admin: isAdmin },
       "/api/events/1": event,
-      "/api/bookings/me?group=upcoming&page=1": {
+      "/api/bookings/me?group=upcoming&page=1&page_size=1": {
         ...page([]),
         counts: { upcoming: 0, past: 0, cancelled: 0 },
       },
@@ -969,3 +976,18 @@ it.each([true, false])(
     expect(screen.queryByLabelText("New password")).toBeNull();
   },
 );
+
+it("cancelling the reset clears the current password", async () => {
+  const user = start("/admin/profile", { "/api/auth/me": admin });
+  await user.click(
+    await screen.findByRole("button", { name: "Reset password" }),
+  );
+  await user.type(screen.getByLabelText("Current password"), "discard-me");
+  fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await user.click(screen.getByRole("button", { name: "Verify password" }));
+  await screen.findByLabelText("New password");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Reset password" }));
+  expect(screen.getByLabelText("Current password").value).toBe("");
+  expect(screen.queryByLabelText("New password")).toBeNull();
+});

@@ -142,7 +142,7 @@ function Activity() {
   return (
     <section className="panel accountPanel">
       <h2>My bookings</h2>
-      <Load path="/bookings/me?group=upcoming&page=1">
+      <Load path="/bookings/me?group=upcoming&page=1&page_size=1">
         {({ counts }) => (
           <div className="activity">
             {[
