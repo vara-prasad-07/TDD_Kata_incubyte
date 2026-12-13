@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
-from app.models import Event, User
+from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse, EventSearch
 from app.services.booking import BookingConflictError, create_booking
@@ -19,6 +19,7 @@ from app.services.event import (
     add_seats,
     create_event,
     delete_event,
+    get_event,
     get_upcoming_events,
     search_events,
     update_event,
@@ -130,12 +131,12 @@ def event_detail(
     event_id: Annotated[int, Path(alias="id", gt=0)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    event = session.get(Event, event_id)
-    if event is None:
+    try:
+        return get_event(session, event_id)
+    except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
-        )
-    return event
+        ) from None
 
 
 @router.post(

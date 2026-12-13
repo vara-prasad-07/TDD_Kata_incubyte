@@ -162,7 +162,7 @@ Access tokens expire and require another login; refresh tokens and a logout
 revocation list are not implemented. Apply login rate limits at the API gateway
 and serve the API over HTTPS in deployment.
 
-## Event listing and search
+## Event listing, search, and detail
 
 `GET /api/events` lists upcoming events for authenticated users.
 `GET /api/events/search` searches events using optional `name`, `venue`,
@@ -171,6 +171,12 @@ Search includes past events and combines supplied filters with AND. Both routes
 return event arrays in chronological order and require a bearer token.
 See the [Events API reference](docs/api/events.md) for matching rules,
 inclusive range boundaries, validation, and a search example.
+
+`GET /api/events/{id}` fetches a single event for its detail page with a bearer
+token. Regular users and admins can fetch past and sold-out events. It returns
+the shared event fields as one object, `404` when absent, and `422` for an invalid
+ID. See the [event detail reference](docs/api/events.md#get-apieventsid) for an
+example response and authentication errors.
 
 ## Admin event creation
 
@@ -392,3 +398,11 @@ reloading booking state after waiting prevent duplicate returns and lost seat
 updates. PostgreSQL integration tests made these concurrency guarantees
 reviewable alongside the endpoint's authorization and error behavior.
 After refactoring, the full PostgreSQL suite passed: **293 tests**.
+For event detail lookup, Codex followed red-green-refactor in separate commits:
+16 failing HTTP cases, an authenticated endpoint, then extraction of the lookup
+into the event service and API documentation. Tests cover regular users and
+admins, exact event selection and response fields, past and sold-out events,
+authentication and deleted users, missing events, and invalid IDs. The detail,
+search, and upcoming-event tests passed together, checking that the new dynamic
+route preserves the existing search endpoint.
+After refactoring, the full PostgreSQL suite passed: **309 tests**.

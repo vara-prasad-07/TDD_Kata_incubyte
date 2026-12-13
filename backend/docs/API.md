@@ -14,6 +14,7 @@ authentication requirements, responses, and business rules.
 | [Events](api/events.md#post-apievents) | `POST /api/events` | Admin bearer token |
 | [Events](api/events.md#get-apievents) | `GET /api/events` | Authenticated bearer token |
 | [Event search](api/events.md#get-apieventssearch) | `GET /api/events/search` | Authenticated bearer token |
+| [Event detail](api/events.md#get-apieventsid) | `GET /api/events/{id}` | Authenticated bearer token |
 | [Event updates](api/events.md#put-apieventsid) | `PUT /api/events/{id}` | Admin bearer token |
 | [Event deletion](api/events.md#delete-apieventsid) | `DELETE /api/events/{id}` | Admin bearer token |
 | [Event booking](api/bookings.md#post-apieventsidbook) | `POST /api/events/{id}/book` | Authenticated bearer token |

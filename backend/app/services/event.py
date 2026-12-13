@@ -28,6 +28,14 @@ class SeatsLimitExceededError(Exception):
     """The resulting seat inventory would exceed PostgreSQL's integer limit."""
 
 
+def get_event(session: Session, event_id: int) -> Event:
+    """Fetch an event regardless of start time or available seats."""
+    event = session.get(Event, event_id)
+    if event is None:
+        raise EventNotFoundError
+    return event
+
+
 def get_upcoming_events(session: Session) -> list[Event]:
     statement = (
         select(Event)

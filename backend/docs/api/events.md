@@ -89,6 +89,49 @@ Prices are returned as decimal strings. No matches returns `[]`.
 | `422 Unprocessable Entity` | Invalid query values, blank text filters, dates without timezone information, negative/nonfinite prices, or reversed ranges. Uses the [common validation error format](../API.md#common-errors). |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## GET /api/events/{id}
+
+**Purpose:** Fetch one event directly for its detail page.
+
+**Authentication:** Requires `Authorization: Bearer <access_token>` for an
+existing user. Both regular users and admins can access this endpoint.
+
+**Request:** Positive integer event `id` in the path. No body or query parameters.
+
+```sh
+curl 'http://localhost:8000/api/events/1' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 200 OK:** A single JSON object:
+
+```json
+{
+  "id": 1,
+  "event_code": "CONF-001",
+  "name": "Python Conference",
+  "venue": "City Hall",
+  "category": "conference",
+  "starts_at": "2030-06-01T18:00:00+05:30",
+  "ticket_price": "19.95",
+  "seats_available": 0
+}
+```
+
+**Business rules:** Lookup uses the event ID. Past, started, and sold-out events
+are included. Prices are decimal strings and start times include a timezone.
+Fetching details does not change seat inventory. Booking eligibility is checked
+separately by [`POST /api/events/{id}/book`](bookings.md#post-apieventsidbook).
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `404 Not Found` | No event exists with that ID: `{"detail": "Event not found."}` |
+| `422 Unprocessable Entity` | Noninteger, zero, or negative ID. Uses the [common validation error format](../API.md#common-errors). |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/events
 
 **Purpose:** Create an event.
