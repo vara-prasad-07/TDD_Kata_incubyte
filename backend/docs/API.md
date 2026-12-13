@@ -14,6 +14,8 @@ authentication requirements, responses, and business rules.
 | [Current account](api/auth.md#get-apiauthme) | `GET /api/auth/me` | Authenticated bearer token |
 | [Events](api/events.md#post-apievents) | `POST /api/events` | Admin bearer token |
 | [Events](api/events.md#get-apievents) | `GET /api/events` | Authenticated bearer token |
+| [Upcoming categories](api/events.md#get-apieventscategories) | `GET /api/events/categories` | Authenticated bearer token |
+| [Dashboard](api/events.md#get-apiadmineventsdashboard) | `GET /api/admin/events/dashboard` | Admin bearer token |
 | [Event search](api/events.md#get-apieventssearch) | `GET /api/events/search` | Authenticated bearer token |
 | [Event detail](api/events.md#get-apieventsid) | `GET /api/events/{id}` | Authenticated bearer token |
 | [Event updates](api/events.md#put-apieventsid) | `PUT /api/events/{id}` | Admin bearer token |
@@ -26,7 +28,24 @@ authentication requirements, responses, and business rules.
 | [Event bookings](api/bookings.md#get-apiadmineventsidbookings) | `GET /api/admin/events/{id}/bookings` | Admin bearer token |
 | [Event summary](api/events.md#get-apiadmineventsidsummary) | `GET /api/admin/events/{id}/summary` | Admin bearer token |
 
-Add future endpoints to their feature file and this index.
+## Pagination
+
+For `/api/events`, `/api/events/search` and `/api/bookings/me`, supply
+`?page=1&page_size=20` to receive `items`, `page`, `page_size` and `total`.
+Page numbers start at 1 and cannot exceed 2147483647. The default page size
+is 20, with a maximum of 100. Invalid bounds return 422. The existing admin
+event booking endpoint always uses this page format.
+
+**Client upgrade:** Without paging parameters, the three list routes retain
+the array shape but return at most the first 20 matches. History with a
+`group` always returns a page. Update clients that previously fetched all
+records to advance until `page * page_size >= total`.
+
+Filtering and ordering happen before paging. Out-of-range pages have empty
+items and the actual filtered total. Totals and rows use the same database
+snapshot per request. Later requests can reflect new bookings and other changes.
+Exact counts still process matching rows, and very deep pages can cost more
+because PostgreSQL skips earlier matches.
 
 ## Common errors
 

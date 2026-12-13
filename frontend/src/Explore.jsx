@@ -281,122 +281,128 @@ function Catalog({ categories }) {
     if (category !== undefined) next.category = category;
     set(Object.entries(next).filter(([, v]) => v.trim()));
   }
-  return (
-    <Load path={(filtered ? "/events/search?" : "/events?") + query}>
-      {(data) => {
-        const featured = data.items.filter((e) => !closed(e)).slice(0, 5);
-        return (
-          <>
-            {!filtered && data.page === 1 && featured.length > 0 && (
-              <Feature events={featured} />
-            )}
-            {filtered && <h1>Search events</h1>}
-            <form
-              key={params.toString()}
-              className="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                apply(e.currentTarget);
+  const form = (
+    <>
+      {filtered && <h1>Search events</h1>}
+      <form
+        key={params.toString()}
+        className="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply(e.currentTarget);
+        }}
+      >
+        <div className="flex gap-3">
+          <div className="inputIcon grow">
+            <Search />
+            <input
+              aria-label="Event name"
+              type="search"
+              name="name"
+              maxLength={200}
+              defaultValue={fields.name}
+              placeholder="Search by event name"
+            />
+          </div>
+          <button
+            className="outlineBtn"
+            aria-expanded={open}
+            type="button"
+            onClick={() => toggle(!open)}
+          >
+            <SlidersHorizontal />
+            Filters
+          </button>
+          <button className="primary" aria-label="Search">
+            <Search />
+            <span>Search</span>
+          </button>
+        </div>
+        <div className="panel filters" hidden={!open}>
+          <label>
+            Venue
+            <input
+              name="venue"
+              defaultValue={fields.venue}
+              placeholder="Any venue"
+              maxLength={255}
+            />
+          </label>
+          <label>
+            Category
+            <input
+              name="category"
+              list="categories"
+              defaultValue={fields.category}
+              placeholder="Any category"
+              maxLength={50}
+            />
+          </label>
+          <datalist id="categories">
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </datalist>
+          {["date_from", "date_to", "min_price", "max_price"].map((key, i) => (
+            <label key={key}>
+              {["From", "To", "Min price ($)", "Max price ($)"][i]}
+              <input
+                type={i < 2 ? "date" : "number"}
+                min={i < 2 ? undefined : 0}
+                step={i < 2 ? 1 : 0.01}
+                name={key}
+                defaultValue={fields[key]}
+              />
+            </label>
+          ))}
+        </div>
+        <div className="chips">
+          {filtered && (
+            <button type="button" onClick={() => set({})}>
+              Clear all �
+            </button>
+          )}
+          {["", ...categories].map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={(fields.category || "") === c}
+              onClick={(e) => {
+                const form = e.currentTarget.form;
+                if (form.reportValidity()) apply(form, c);
               }}
             >
-              <div className="flex gap-3">
-                <div className="inputIcon grow">
-                  <Search />
-                  <input
-                    aria-label="Event name"
-                    type="search"
-                    name="name"
-                    maxLength={200}
-                    defaultValue={fields.name}
-                    placeholder="Search by event name"
-                  />
-                </div>
-                <button
-                  className="outlineBtn"
-                  aria-expanded={open}
-                  type="button"
-                  onClick={() => toggle(!open)}
-                >
-                  <SlidersHorizontal />
-                  Filters
-                </button>
-                <button className="primary" aria-label="Search">
-                  <Search />
-                  <span>Search</span>
-                </button>
-              </div>
-              <div className="panel filters" hidden={!open}>
-                <label>
-                  Venue
-                  <input
-                    name="venue"
-                    defaultValue={fields.venue}
-                    placeholder="Any venue"
-                    maxLength={255}
-                  />
-                </label>
-                <label>
-                  Category
-                  <input
-                    name="category"
-                    list="categories"
-                    defaultValue={fields.category}
-                    placeholder="Any category"
-                    maxLength={50}
-                  />
-                </label>
-                <datalist id="categories">
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </datalist>
-                {["date_from", "date_to", "min_price", "max_price"].map(
-                  (key, i) => (
-                    <label key={key}>
-                      {["From", "To", "Min price ($)", "Max price ($)"][i]}
-                      <input
-                        type={i < 2 ? "date" : "number"}
-                        min={i < 2 ? undefined : 0}
-                        step={i < 2 ? 1 : 0.01}
-                        name={key}
-                        defaultValue={fields[key]}
-                      />
-                    </label>
-                  ),
-                )}
-              </div>
-              <div className="chips">
-                {filtered && (
-                  <button type="button" onClick={() => set({})}>
-                    Clear all �
-                  </button>
-                )}
-                {["", ...categories].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={(fields.category || "") === c}
-                    onClick={(e) => {
-                      const form = e.currentTarget.form;
-                      if (form.reportValidity()) apply(form, c);
-                    }}
-                  >
-                    {c || "All categories"}
-                  </button>
-                ))}
-              </div>
-            </form>
-            <Results
-              data={data}
-              filtered={filtered}
-              sort={sort}
-              setSort={(sort) => update({ sort, page: 1 })}
-              onPage={(page) => update({ page })}
-            />
-          </>
-        );
-      }}
-    </Load>
+              {c || "All categories"}
+            </button>
+          ))}
+        </div>
+      </form>
+    </>
+  );
+  return (
+    <>
+      {filtered && form}
+      <Load path={(filtered ? "/events/search?" : "/events?") + query}>
+        {(data) => {
+          const featured = data.items.filter((e) => !closed(e)).slice(0, 5);
+          return (
+            <>
+              {!filtered && data.page === 1 && featured.length > 0 && (
+                <Feature events={featured} />
+              )}
+              {!filtered && form}
+              <Results
+                data={data}
+                filtered={filtered}
+                sort={sort}
+                setSort={(sort) => update({ sort, page: 1 })}
+                onPage={(page) => update({ page })}
+              />
+            </>
+          );
+        }}
+      </Load>
+    </>
   );
 }
 export function Explore() {

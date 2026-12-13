@@ -731,7 +731,6 @@ function page(items, total = items.length, number = 1) {
 
 it("pages the event catalog and resets the page when switching sort", async () => {
   const user = start("/", {
-    "/api/events": [event],
     "/api/events/categories": ["Concert"],
     "/api/events?page=1": page([event], 21),
     "/api/events?page=2": page([{ ...event, name: "Another show" }], 21, 2),
@@ -755,8 +754,6 @@ it("pages booking history without downloading the event catalog", async () => {
   };
   const counts = { upcoming: 21, past: 0, cancelled: 0 };
   const user = start("/bookings", {
-    "/api/bookings/me": [booking],
-    "/api/events/search": [event],
     "/api/bookings/me?group=upcoming&page=1": {
       ...page([booking], 21),
       counts,
@@ -773,4 +770,19 @@ it("pages booking history without downloading the event catalog", async () => {
   await user.click(screen.getByRole("button", { name: "Next page" }));
   await screen.findByText(/IRL-55/);
   expect(screen.getByText("Upcoming (21)")).toBeTruthy();
+});
+
+it("applies an admin filter to the whole catalog and returns to page one", async () => {
+  const user = start("/admin/events?page=2", {
+    "/api/auth/me": admin,
+    "/api/events/search?page=2&status=all": page([event], 21, 2),
+    "/api/events/search?page=1&status=sold": page([
+      { ...event, name: "Sold show", seats_available: 0 },
+    ]),
+  });
+  await screen.findByText("Page 2 of 2");
+  expect(screen.getByRole("button", { name: "Next page" }).disabled).toBe(true);
+  await user.selectOptions(screen.getByLabelText("Event status"), "sold");
+  await screen.findByText("Sold show");
+  expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
 });

@@ -178,7 +178,9 @@ controls; server endpoints still enforce authorization independently.
 `GET /api/events/search` searches events using optional `name`, `venue`,
 `category`, `date_from`, `date_to`, `min_price`, and `max_price` query parameters.
 Search includes past events and combines supplied filters with AND. Both routes
-return event arrays in chronological order and require a bearer token.
+require a bearer token. Send `?page=1&page_size=20` for a page with an exact
+total. Unpaged arrays are limited to 20. See [pagination](docs/API.md#pagination)
+for sorting, limits and client migration notes.
 See the [Events API reference](docs/api/events.md) for matching rules,
 inclusive range boundaries, validation, and a search example.
 
@@ -275,8 +277,10 @@ python migrate.py
 
 The upgrade applies the SQL files in order within one transaction. Migration
 001 widens `bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)`.
-Migration 002 creates `idempotency_results`. Already upgraded objects are
-checked and skipped. A failed check rolls back both changes. Unexpected price
+Migration 002 creates `idempotency_results`. Migration 003 adds ordered
+indexes for event dates and booking history by user or event. Index creation
+can block writes, so schedule upgrades of large databases accordingly. Already upgraded objects are
+checked and skipped. A failed check rolls back the transaction. Unexpected price
 types or incompatible replay tables require investigation before retrying.
 Schedule the upgrade for a quiet period because altering bookings needs an
 exclusive table lock. Lock acquisition times out after five seconds.
@@ -327,7 +331,9 @@ for the response, validation, customer fields, and errors.
 ## Own booking history
 
 `GET /api/bookings/me` requires a bearer token and returns only the signed-in
-user's bookings, newest first. It includes confirmed and cancelled bookings
+user's bookings, newest first. Request `?page=1` for event details and tab
+counts, or `?group=upcoming&page=1` for a specific tab. The default array
+is limited to 20 entries. It includes confirmed and cancelled bookings
 and past events, preserves stored booking totals, and returns `[]` when empty.
 Admins also see only their own bookings. Supplying `user_id` cannot select
 another user's history. See [own bookings documentation](docs/api/bookings.md#get-apibookingsme)

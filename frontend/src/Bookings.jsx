@@ -6,7 +6,7 @@ import { api, Load, useAction } from "./api";
 import { past, photo, money, when } from "./events";
 import { BookingProgress } from "./BookingProgress";
 import "./tickets.css";
-import { Meta } from "./Explore";
+import { Meta, useClock } from "./Explore";
 
 export function Confirm({ title, children, onConfirm, pending }) {
   const ref = useRef(null);
@@ -47,6 +47,7 @@ export function Confirm({ title, children, onConfirm, pending }) {
   );
 }
 export function History() {
+  useClock();
   const [tab, set] = useState("upcoming");
   const [page, go] = useState(1);
   const [notice, notify] = useState("");

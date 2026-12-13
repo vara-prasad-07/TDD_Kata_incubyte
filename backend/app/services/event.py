@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Booking, BookingStatus, Event
 from app.schemas.event import EventCreate, EventList, EventSearch, EventUpdate
+from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
 
 
@@ -91,9 +92,13 @@ def _event_page(session, statement, filters):
         return _event_order(row)
 
     if not filters.paged:
-        return list(session.scalars(statement.order_by(*order(Event)).limit(20)))
-    page, size = filters.page or 1, filters.page_size or 20
-    summary = statement.with_only_columns(func.count().label("total"), maintain_column_froms=True)
+        return list(
+            session.scalars(statement.order_by(*order(Event)).limit(DEFAULT_PAGE_SIZE))
+        )
+    page, size = filters.bounds
+    summary = statement.with_only_columns(
+        func.count().label("total"), maintain_column_froms=True
+    )
     items, stats = read_page(session, Event, statement, summary, order, page, size)
     return dict(items=items, page=page, page_size=size, **stats)
 
@@ -104,8 +109,14 @@ def get_upcoming_events(session: Session, filters: EventList):
 
 
 def upcoming_categories(session: Session):
-    return list(session.scalars(select(Event.category).distinct()
-        .where(Event.starts_at > datetime.now(timezone.utc)).order_by(Event.category)))
+    return list(
+        session.scalars(
+            select(Event.category)
+            .distinct()
+            .where(Event.starts_at > datetime.now(timezone.utc))
+            .order_by(Event.category)
+        )
+    )
 
 
 def dashboard(session: Session):
@@ -117,7 +128,9 @@ def dashboard(session: Session):
         func.coalesce(func.sum(Event.seats_available), 0).label("available"),
         func.count().filter(Event.seats_available == 0).label("sold"),
     ).where(upcoming)
-    items, stats = read_page(session, Event, select(Event).where(upcoming), summary, _event_order, 1, 5)
+    items, stats = read_page(
+        session, Event, select(Event).where(upcoming), summary, _event_order, 1, 5
+    )
     return dict(items=items, **stats)
 
 
@@ -135,14 +148,20 @@ def search_events(session: Session, filters: EventSearch):
         if filters.status == "sold":
             statement = statement.where(Event.seats_available == 0)
     if filters.q:
-        fields = func.concat_ws(" ",Event.name,Event.event_code,Event.category,Event.venue)
+        fields = func.concat_ws(
+            " ", Event.name, Event.event_code, Event.category, Event.venue
+        )
         statement = statement.where(fields.icontains(filters.q, autoescape=True))
     if filters.name is not None:
         statement = statement.where(Event.name.icontains(filters.name, autoescape=True))
     if filters.venue is not None:
-        statement = statement.where(Event.venue.icontains(filters.venue, autoescape=True))
+        statement = statement.where(
+            Event.venue.icontains(filters.venue, autoescape=True)
+        )
     if filters.category is not None:
-        statement = statement.where(func.lower(Event.category) == filters.category.lower())
+        statement = statement.where(
+            func.lower(Event.category) == filters.category.lower()
+        )
     if filters.date_from is not None:
         statement = statement.where(Event.starts_at >= filters.date_from)
     if filters.date_to is not None:

@@ -53,11 +53,9 @@ class AdminBookingResponse(BaseModel):
     customer: BookingCustomerResponse = Field(validation_alias="user")
 
 
-class EventBookingsPage(BaseModel):
+class EventBookingsPage(Page):
     items: list[AdminBookingResponse]
-    total: int
-    page: int
-    page_size: int
+
 
 class HistoryRequest(PageRequest):
     group: Literal["upcoming", "past", "cancelled"] | None = None

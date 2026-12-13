@@ -70,6 +70,19 @@ curl 'http://localhost:8000/api/admin/events/3/summary' \
 | `422 Unprocessable Entity` | Noninteger, zero, or negative event ID. Uses the [common validation error format](../API.md#common-errors). |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## GET /api/admin/events/dashboard
+
+Requires an admin bearer token. The response contains up to five upcoming
+events in `items`, the number of upcoming events in `upcoming`, the next
+seven days' event count in `week`, available seat sum in `available`, and
+sold-out upcoming event count in `sold`. Metrics cover every upcoming event.
+Missing credentials return 401 and regular accounts receive 403.
+
+## GET /api/events/categories
+
+Authenticated users receive the sorted, distinct category names of upcoming
+events. This keeps filter choices independent of the visible page.
+
 ## GET /api/events
 
 To book tickets for an event, see
@@ -80,16 +93,18 @@ To book tickets for an event, see
 **Authentication:** Requires `Authorization: Bearer <access_token>` for an
 existing user. Both regular users and admins can access this endpoint.
 
-**Request:** No body or query parameters.
+**Request:** Supports [pagination](../API.md#pagination) and `sort`.
+Choose `date` (default), `low` (ascending price), or `high` (descending price).
+Ties use ascending event ID. Invalid options return 422.
 
-**Success - 200 OK:** A JSON array of events using the response fields shown
+**Success - 200 OK:** A page or a default array of up to 20 events using the response fields shown
 below for event creation (`id`, `event_code`, `name`, `venue`, `category`,
 `starts_at`, `ticket_price`, `seats_available`). Prices are decimal strings.
 
 **Business rules:**
 
 - Only events with `starts_at` strictly after the current UTC time are returned.
-- Events are ordered by `starts_at` ascending, then by `id` for matching times.
+- By default, events are ordered by `starts_at` ascending, then by `id` for matching times.
 - Sold-out events are included; available seats do not determine whether an event is upcoming.
 - Returns `[]` when there are no upcoming events, including when all events are in the past.
 
@@ -101,6 +116,13 @@ below for event creation (`id`, `event_code`, `name`, `venue`, `category`,
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
 ## GET /api/events/search
+
+Use the same [pagination](../API.md#pagination) and sort options as upcoming
+events. For example, `?category=Music&sort=low&page=2&page_size=10` returns the
+second page after sorting all matching events. The optional `q` parameter
+matches text across name, code, category and venue. The `status` filter accepts
+`all` (default), `upcoming`, `week`, `sold`, `available` or `past`. Week,
+sold-out and available filters apply to upcoming events only.
 
 **Purpose:** Search events by name, venue, category, date range, or price range.
 
@@ -135,15 +157,16 @@ curl --get 'http://localhost:8000/api/events/search' \
 
 URL-encode query values, especially `+` in timezone offsets (`%2B`).
 
-**Success - 200 OK:** A JSON array with the same event fields as `GET /api/events`.
-Prices are returned as decimal strings. No matches returns `[]`.
+**Success - 200 OK:** A page or an array of up to 20 matches with the same
+event fields as `GET /api/events`. Prices are decimal strings. With no matches
+the paged response has empty `items` and `total` of zero. The array response is `[]`.
 
 **Business rules:**
 
 - Supplied filters are combined with AND: an event must match every filter.
-- No filters returns all events, including past and sold-out events. To restrict
+- An unfiltered search matches events of any date, including past and sold-out events. To restrict
   the search by time, supply `date_from` and/or `date_to`.
-- Results are ordered by `starts_at` ascending, then `id` for matching times.
+- By default, results are ordered by `starts_at` ascending, then `id` for matching times.
 - Date/time comparisons respect UTC offsets. Both range bounds are inclusive;
   equal lower and upper bounds are allowed.
 - `date_from` must not be after `date_to`; `min_price` must not exceed `max_price`.

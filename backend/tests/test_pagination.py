@@ -70,8 +70,8 @@ def test_event_pages_are_bounded_stable_and_filtered_before_slicing(catalog):
     assert set(get("/categories")) == {"Music", "conference"}
 
 
-def test_history_fetches_only_the_owners_page_with_event_and_counts(catalog):
-    client, sessions, headers, owner = catalog
+def fetch_page(client, sessions, headers, path):
+    """Guard against extra count requests and per-row lazy loading."""
     queries = []
     engine = sessions.kw["bind"]
 
@@ -80,13 +80,31 @@ def test_history_fetches_only_the_owners_page_with_event_and_counts(catalog):
 
     sql_event.listen(engine, "before_cursor_execute", capture)
     try:
-        page = client.get(
-            "/api/bookings/me?group=upcoming&page=2&page_size=3", headers=headers
-        ).json()
+        response = client.get(path, headers=headers)
     finally:
         sql_event.remove(engine, "before_cursor_execute", capture)
     assert len(queries) == 2  # authentication and one page, including counts and events
+    assert response.status_code == 200
     assert "LIMIT" in queries[-1]
+    return response.json()
+
+
+def test_admin_booking_page_reads_customer_and_count_in_same_query(catalog):
+    client, sessions, headers, _ = catalog
+    with sessions() as session:
+        event_id = session.query(Event.id).filter_by(event_code="SHOW-1").scalar()
+    page = fetch_page(
+        client, sessions, headers, f"/api/admin/events/{event_id}/bookings?page=1"
+    )
+    assert page["total"] == 1
+    assert page["items"][0]["customer"]["email"] == "admin@example.com"
+
+
+def test_history_fetches_only_the_owners_page_with_event_and_counts(catalog):
+    client, sessions, headers, owner = catalog
+    page = fetch_page(
+        client, sessions, headers, "/api/bookings/me?group=upcoming&page=2&page_size=3"
+    )
     assert page["counts"] == {"upcoming": 22, "past": 1, "cancelled": 1}
     assert page["total"] == 22
     assert [b["event"]["event_code"] for b in page["items"]] == [

@@ -86,7 +86,13 @@ curl 'http://localhost:8000/api/admin/events/3/bookings?page=1&page_size=20&stat
 existing user. Regular users and admins can access their own history. Admins
 do not receive other users' bookings through this endpoint.
 
-**Request:** No body or supported query parameters. The user is determined
+**Request:** Supports [pagination](../API.md#pagination) and an optional
+`group` of `upcoming`, `past` or `cancelled`. For example,
+`GET /api/bookings/me?group=upcoming&page=1` returns a page with a nested
+`event` on each booking. The `counts` object gives all three tab counts for
+the current user, while `total` counts matches in the requested group.
+Cancelled bookings only count in the cancelled group. Invalid bounds or groups
+return 422. The user is determined
 solely from authentication; a supplied `user_id` query parameter is ignored
 and cannot select another account.
 
@@ -95,7 +101,7 @@ curl 'http://localhost:8000/api/bookings/me' \
   --header 'Authorization: Bearer <access_token>'
 ```
 
-**Success - 200 OK:** An array using the same booking fields as the booking
+**Success - 200 OK:** Without paging or group filters, an array of up to 20 entries using the same booking fields as the booking
 creation response. For example:
 
 ```json
