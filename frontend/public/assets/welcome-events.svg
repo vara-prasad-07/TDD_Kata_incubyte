@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320" role="img" aria-label="Explore sports, music and cinema events">
+<defs>
+<clipPath id="edge"><rect x="-78" y="-106" width="156" height="212" rx="14"/></clipPath>
+<radialGradient id="shade"><stop stop-color="#142d37" stop-opacity=".2"/><stop offset="1" stop-color="#142d37" stop-opacity="0"/></radialGradient>
+</defs>
+<style>@media (prefers-reduced-motion:no-preference){.sport{animation:sport .74s cubic-bezier(.22,.78,.21,1) 0.1s both}@keyframes sport{from{transform:translate(0px,23px) rotate(0deg) scale(.88);opacity:0}22%{opacity:1}to{transform:translate(-117px,16px) rotate(-13deg) scale(1);opacity:1}}.stage{animation:stage .74s cubic-bezier(.22,.78,.21,1) 0.16s both}@keyframes stage{from{transform:translate(0px,23px) rotate(0deg) scale(.88);opacity:0}22%{opacity:1}to{transform:translate(117px,16px) rotate(13deg) scale(1);opacity:1}}.music{animation:music .74s cubic-bezier(.22,.78,.21,1) 0s both}@keyframes music{from{transform:translate(0px,23px) rotate(0deg) scale(.88);opacity:0}22%{opacity:1}to{transform:translate(0px,0px) rotate(0deg) scale(1);opacity:1}}}</style>
+<ellipse cx="240" cy="282" rx="181" ry="13" fill="url(#shade)"/>
+<g transform="translate(240 150)"><g class="sport" transform="translate(-117 16) rotate(-13) scale(1)" opacity="1"><rect x="-80" y="-104" width="160" height="215" rx="16" opacity=".12" fill="#142338"/><g clip-path="url(#edge)"><rect x="-78" y="-106" width="156" height="212" fill="#ffca87"/>
+<path fill="#ff915b" d="M-78 63L78-73V110H-78Z"/>
+<g transform="translate(-13 -8) rotate(-31)" fill="none" stroke="#682e28" stroke-width="4">
+<circle r="50" fill="#f9683d"/>
+<path d="M-50 0H50M0-50V50M-34-37Q4 0-34 37M34-37Q-4 0 34 37"/>
+</g>
+<path d="M-78 93L78-43M-78 105L78-31" stroke="#fff1ce" stroke-width="3"/></g><rect x="-79" y="-107" width="158" height="214" rx="15" fill="none" stroke="#fffdf5" stroke-width="3"/></g><g class="stage" transform="translate(117 16) rotate(13) scale(1)" opacity="1"><rect x="-80" y="-104" width="160" height="215" rx="16" opacity=".12" fill="#142338"/><g clip-path="url(#edge)"><rect x="-78" y="-106" width="156" height="212" fill="#9887ed"/>
+<path d="M-60 106L57-106H-18L-78 20Z" fill="#b7a9fa"/>
+<path d="M-78 72L26 106H78V86L-78 35Z" fill="#7563c8"/>
+<g transform="translate(15 -3)">
+<rect x="-45" y="-18" width="90" height="63" rx="6" fill="#29235d"/>
+<path d="M-45-18H45V-3H-45Z" fill="#fff9e9"/>
+<path d="M-38-18h12l-10 15h-9v-4ZM-14-18h12l-10 15h-12ZM10-18h12L12-3H0ZM34-18h11v2L36-3H24Z" fill="#29235d"/>
+<g transform="translate(-45 -21) rotate(-18)"><rect y="-15" width="90" height="15" rx="2" fill="#29235d"/>
+<path d="M0-15h12L22 0H10ZM24-15h12L46 0H34ZM48-15h12L70 0H58ZM72-15h12l6 9V0h-8Z" fill="#fff9e9"/></g>
+<path d="M-6 8L15 20-6 32Z" fill="#fff9e9"/></g></g><rect x="-79" y="-107" width="158" height="214" rx="15" fill="none" stroke="#fffdf5" stroke-width="3"/></g><g class="music" transform="translate(0 0) rotate(0) scale(1)" opacity="1"><rect x="-80" y="-104" width="160" height="215" rx="16" opacity=".12" fill="#142338"/><g clip-path="url(#edge)"><rect x="-78" y="-106" width="156" height="212" fill="#075047"/>
+<circle cy="-6" r="60" fill="#0a6254"/><path d="M-83 54 C-26 -24 21 110 87 15" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 64 C-26 -14 21 120 87 25" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 74 C-26 -4 21 130 87 35" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 84 C-26 6 21 140 87 45" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 94 C-26 16 21 150 87 55" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 104 C-26 26 21 160 87 65" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 114 C-26 36 21 170 87 75" stroke="#38b58e" fill="none" stroke-width="2.5"/><path d="M-83 124 C-26 46 21 180 87 85" stroke="#38b58e" fill="none" stroke-width="2.5"/>
+<path fill="#fffae7" d="M-23 20V-42L37-56V9c0 17-31 23-31 7 0-10 14-16 22-14v-36l-42 10v51c0 17-32 22-32 6 0-10 14-16 23-13Z"/>
+<path fill="#ffd689" d="M-42-70Q-41-55-27-54Q-41-53-42-38Q-43-53-57-54Q-43-55-42-70"/></g><rect x="-79" y="-107" width="158" height="214" rx="15" fill="none" stroke="#fffdf5" stroke-width="3"/></g></g></svg>

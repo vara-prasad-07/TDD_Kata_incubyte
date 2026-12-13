@@ -1,0 +1,424 @@
+﻿import { it, expect, vi, afterEach } from "vitest";
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  act,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import App from "./App";
+import { total, closed, searchParams } from "./events";
+
+window.scrollTo = vi.fn();
+const event = {
+  id: 1,
+  name: "After Hours",
+  category: "Concert",
+  event_code: "A",
+  venue: "Hall",
+  starts_at: "2099-01-02T18:00:00Z",
+  ticket_price: "10.15",
+  seats_available: 2,
+};
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+function start(path, responses) {
+  sessionStorage.setItem("irl", "token");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) =>
+      Response.json(
+        responses[url] ?? { email: "me@example.com", is_admin: false },
+      ),
+    ),
+  );
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+  return userEvent.setup();
+}
+it("uses exact cents even for large orders", () => {
+  expect(total("10.15", 3)).toBe("30.45");
+  expect(total("9999999999.99", 10000000)).toBe("99999999999900000.00");
+});
+it("blocks past events and empty inventory", () => {
+  expect(closed(event)).toBeFalsy();
+  expect(closed({ ...event, seats_available: 0 })).toBe("Sold out");
+  expect(closed({ ...event, starts_at: "2001-01-01" })).toBe("Event started");
+});
+it("keeps free events and trims search filters", () => {
+  const params = searchParams({
+    name: "  After ",
+    venue: " ",
+    max_price: "0",
+    date_to: "2030-05-01",
+  });
+  expect(params.get("name")).toBe("After");
+  expect(params.has("venue")).toBe(false);
+  expect(params.get("max_price")).toBe("0");
+  expect(new Date(params.get("date_to")).getHours()).toBe(23);
+});
+it("limits quantity and sends only the selected count", async () => {
+  const user = start("/events/1", {
+    "/api/events/1": event,
+    "/api/events/1/book": { id: 4 },
+    "/api/bookings/4": {
+      id: 4,
+      event,
+      status: "confirmed",
+      booked_at: event.starts_at,
+      total_price: "20.30",
+      tickets: 2,
+    },
+  });
+  await user.click(await screen.findByRole("button", { name: "Add ticket" }));
+  expect(screen.getByRole("button", { name: "Add ticket" }).disabled).toBe(
+    true,
+  );
+  expect(screen.queryByAltText("Booking successful")).toBeNull();
+  await user.click(screen.getByText("Confirm booking"));
+  await screen.findByText("Preparing your tickets\u2026");
+  expect(screen.queryByText("Booking confirmed")).toBeNull();
+  const animation = screen.queryByAltText("Booking successful");
+  expect(animation).not.toBeNull();
+  expect(animation.getAttribute("src")).toBe("/ticket-success.svg");
+  expect(animation.width).toBe(420);
+  expect(document.querySelector("video")).toBeNull();
+  // jsdom does not run CSS animations. Exercise the fallback timer.
+  vi.useFakeTimers();
+  try {
+    fireEvent.load(animation);
+    act(() => vi.advanceTimersByTime(2500));
+    expect(screen.queryByText("Booking confirmed")).toBeNull();
+    act(() => vi.advanceTimersByTime(1000));
+  } finally {
+    vi.useRealTimers();
+  }
+  await screen.findByText("Booking confirmed");
+  expect(screen.queryByAltText("Booking successful")).toBeNull();
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/events/1/book",
+    expect.objectContaining({ method: "POST", body: '{"tickets":2}' }),
+  );
+});
+it("hides admin controls for customers", async () => {
+  start("/", { "/api/events": [event] });
+  await screen.findAllByText(event.name);
+  expect(screen.queryByText("Manage events")).toBeNull();
+});
+it("handles expired sessions without exposing private data", async () => {
+  sessionStorage.setItem("irl", "expired");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ detail: "Unauthorized" }, { status: 401 }),
+    ),
+  );
+  render(
+    <MemoryRouter initialEntries={["/bookings"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await screen.findByText("Session expired. Please sign in again.");
+  expect(sessionStorage.getItem("irl")).toBeNull();
+  expect(screen.queryByText("My bookings")).toBeNull();
+});
+it("prevents mismatched passwords from reaching registration", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn());
+  render(
+    <MemoryRouter initialEntries={["/signup"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await user.type(screen.getByLabelText("Email address"), "user@example.com");
+  await user.type(screen.getByLabelText("Password"), "example1");
+  await user.type(screen.getByLabelText("Confirm password"), "example2");
+  await user.click(screen.getByText("Create account"));
+  await screen.findByText("Passwords do not match.");
+  expect(fetch).not.toHaveBeenCalled();
+});
+it("disables booking when seats sell out", async () => {
+  start("/events/1", { "/api/events/1": { ...event, seats_available: 0 } });
+  expect(
+    (await screen.findByRole("button", { name: "Sold out" })).disabled,
+  ).toBe(true);
+});
+it("returns to sign-in after logout and clears the token", async () => {
+  const user = start("/", { "/api/events": [] });
+  await screen.findByText("No upcoming events");
+  await user.click(screen.getByText("me"));
+  await user.click(screen.getByText("Sign out"));
+  expect(sessionStorage.getItem("irl")).toBeNull();
+  await screen.findByText("Welcome back");
+});
+const admin = { email: "admin@example.com", is_admin: true };
+it("opens the dashboard for an admin and links to the event manager", async () => {
+  const user = start("/", {
+    "/api/auth/me": admin,
+    "/api/events/search": [event],
+    "/api/events": [event],
+    "/api/admin/events/1/summary": {
+      confirmed_tickets: 3,
+      seats_available: 2,
+      confirmed_booking_value: "30.45",
+      cancelled_tickets: 0,
+    },
+  });
+  await screen.findByRole("heading", { name: "Dashboard" });
+  await user.click(screen.getByRole("link", { name: "Manage events" }));
+  await screen.findByRole("heading", { name: "Manage events" });
+  await user.click(screen.getByRole("link", { name: "New event" }));
+  await screen.findByLabelText("Available seats");
+});
+it("redirects customer requests for admin URLs without fetching admin data", async () => {
+  start("/admin/bookings", { "/api/events": [] });
+  await screen.findByText("No upcoming events");
+  expect(fetch.mock.calls.some(([url]) => url.includes("/admin/"))).toBe(false);
+  expect(screen.queryByText("Dashboard")).toBeNull();
+});
+it("keeps a separate customer view for administrators", async () => {
+  const user = start("/admin", {
+    "/api/auth/me": admin,
+    "/api/events/search": [],
+    "/api/events": [],
+  });
+  await user.click(await screen.findByRole("link", { name: "Customer view" }));
+  await screen.findByText("No upcoming events");
+  await user.click(screen.getByRole("link", { name: "Admin dashboard" }));
+  await screen.findByRole("heading", { name: "Dashboard" });
+});
+
+it.each(["confirmed", "cancelled"])(
+  "does not celebrate a %s booking opened from history",
+  async (status) => {
+    start("/bookings/4", {
+      "/api/bookings/4": {
+        id: 4,
+        event,
+        status,
+        booked_at: event.starts_at,
+        total_price: "10.15",
+        tickets: 1,
+      },
+    });
+    await screen.findByText("Booking " + status);
+    expect(screen.queryByAltText("Booking successful")).toBeNull();
+  },
+);
+it("uses a static check when the customer prefers reduced motion", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const user = start("/events/1", {
+    "/api/events/1": event,
+    "/api/events/1/book": { id: 4 },
+    "/api/bookings/4": {
+      id: 4,
+      event,
+      status: "confirmed",
+      booked_at: event.starts_at,
+      total_price: "10.15",
+      tickets: 1,
+    },
+  });
+  await screen.findByText("1 ticket \u00d7 $10.15");
+  await user.click(screen.getByText("Confirm booking"));
+  await screen.findByText("Booking confirmed");
+  expect(screen.queryByAltText("Booking successful")).toBeNull();
+  expect(document.querySelector(".successMark svg")).not.toBeNull();
+});
+it("holds the neutral loader for a slow request and returns to checkout on failure", async () => {
+  const user = start("/events/1", { "/api/events/1": event });
+  const confirm = await screen.findByText("Confirm booking");
+  let finish;
+  fetch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await user.click(confirm);
+  await screen.findByText("Confirming your booking\u2026");
+  expect(screen.queryByAltText("Booking successful")).toBeNull();
+  expect(screen.queryByText("Booking confirmed")).toBeNull();
+  expect(confirm.disabled).toBe(true);
+  finish(Response.json({ detail: "Not enough seats" }, { status: 409 }));
+  await screen.findByText("Not enough seats");
+  expect(document.querySelector(".bookingProgress")).toBeNull();
+  expect(screen.getByText("Confirm booking").disabled).toBe(false);
+});
+it.each([true, false])(
+  "only animates a successful cancellation (success %s)",
+  async (success) => {
+    const user = start("/bookings", {
+      "/api/bookings/me": [
+        {
+          id: 4,
+          event_id: 1,
+          tickets: 1,
+          total_price: "10.15",
+          status: "confirmed",
+        },
+      ],
+      "/api/events/search": [event],
+    });
+    await screen.findByText("After Hours");
+    const dialog = document.querySelector("dialog");
+    dialog.showModal = () => dialog.setAttribute("open", "");
+    dialog.close = () => dialog.removeAttribute("open");
+    await user.click(screen.getByRole("button", { name: "Cancel booking" }));
+    let respond;
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    await user.click(dialog.querySelector(".danger"));
+    await screen.findByText(/Cancelling your booking/);
+    expect(screen.queryByAltText("Ticket cancelled")).toBeNull();
+    respond(
+      success
+        ? Response.json({ id: 4, status: "cancelled" })
+        : Response.json({ detail: "Event has started" }, { status: 409 }),
+    );
+    if (!success) {
+      await screen.findByText("Event has started");
+      expect(screen.queryByAltText("Ticket cancelled")).toBeNull();
+      expect(screen.getByText("Upcoming (1)")).toBeTruthy();
+      return;
+    }
+    const img = await screen.findByAltText("Ticket cancelled");
+    expect(img.getAttribute("src")).toBe("/ticket-cancelled.svg");
+    expect(screen.queryByAltText("Booking successful")).toBeNull();
+    fireEvent.error(img);
+    await screen.findByText("Booking IRL-4 cancelled.");
+    expect(screen.getByText("Cancelled (1)")).toBeTruthy();
+    expect(screen.queryByAltText("Ticket cancelled")).toBeNull();
+  },
+);
+const featuredEvents = [
+  event,
+  { ...event, id: 2, name: "Open Air", category: "Music" },
+];
+it("rotates featured events, wraps around and pauses while held", async () => {
+  start("/", { "/api/events": featuredEvents });
+  const banner = await screen.findByRole("region", { name: "Featured events" });
+  expect(banner.querySelectorAll("button")).toHaveLength(featuredEvents.length);
+  vi.useFakeTimers();
+  try {
+    fireEvent.pointerDown(banner, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 80,
+    });
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      event.name,
+    );
+    fireEvent.pointerUp(banner, {
+      pointerId: 1,
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 80,
+    });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Open Air",
+    );
+    expect(
+      screen.getByRole("link", { name: "View event" }).getAttribute("href"),
+    ).toBe("/events/2");
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      event.name,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("supports touch, keyboard and direct slide selection with reduced motion", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  start("/", { "/api/events": featuredEvents });
+  const banner = await screen.findByRole("region", { name: "Featured events" });
+  expect(banner.querySelector(".slideStack").getAttribute("aria-live")).toBe(
+    "polite",
+  );
+  fireEvent.pointerDown(banner, {
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    pointerType: "touch",
+    clientX: 230,
+    clientY: 100,
+  });
+  fireEvent.pointerUp(banner, {
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    pointerType: "touch",
+    clientX: 65,
+    clientY: 105,
+  });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    "Open Air",
+  );
+  fireEvent.keyDown(banner, { key: "ArrowLeft" });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    event.name,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show Open Air" }));
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    "Open Air",
+  );
+});
+it.each([false, true])(
+  "shows the event welcome only after authentication (signup %s)",
+  async (signup) => {
+    const user = userEvent.setup();
+    const responses = {
+      "/api/auth/login": { access_token: "new-session" },
+      "/api/auth/register": { id: 2 },
+      "/api/auth/me": { email: "guest@example.com", is_admin: false },
+      "/api/events": [],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => Response.json(responses[url])),
+    );
+    render(
+      <MemoryRouter initialEntries={[signup ? "/signup" : "/login"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(document.querySelector(".welcomeScreen")).toBeNull();
+    await user.type(
+      screen.getByLabelText("Email address"),
+      "guest@example.com",
+    );
+    await user.type(screen.getByLabelText("Password"), "example1");
+    if (signup)
+      await user.type(screen.getByLabelText("Confirm password"), "example1");
+    await user.click(
+      screen.getByRole("button", {
+        name: signup ? "Create account" : "Sign in",
+      }),
+    );
+    await screen.findByText("No upcoming events");
+    const welcome = document.querySelector(".welcomeScreen");
+    expect(welcome?.querySelector("img").getAttribute("src")).toBe(
+      "/welcome-events.svg",
+    );
+    fireEvent.error(welcome.querySelector("img"));
+    expect(document.querySelector(".welcomeScreen")).toBeNull();
+  },
+);
