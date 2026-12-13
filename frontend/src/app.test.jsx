@@ -786,3 +786,79 @@ it("applies an admin filter to the whole catalog and returns to page one", async
   await screen.findByText("Sold show");
   expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
 });
+
+it("event editor generates readable codes and offers existing and new categories", async () => {
+  const user = start("/admin/new", {
+    "/api/auth/me": admin,
+    "/api/events/categories?include_past=true": ["Music", "Talks"],
+  });
+  await user.type(await screen.findByLabelText("Event name"), "City Lights");
+  const code = screen.getByLabelText("Event code");
+  expect(code.value).toMatch(/^CITY-LIGHTS-[A-Z0-9]{8}$/);
+  const first = code.value;
+  await user.click(screen.getByRole("button", { name: "Regenerate code" }));
+  expect(code.value).not.toBe(first);
+  await user.click(await screen.findByRole("button", { name: "Music" }));
+  const category = screen.getByLabelText("Category");
+  expect(category.value).toBe("Music");
+  await user.clear(category);
+  await user.type(category, "Poetry");
+  await user.click(screen.getByRole("button", { name: /Create .*Poetry/ }));
+  expect(
+    screen.getByRole("button", { name: "Poetry" }).getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+it("event editor marks missing fields and blocks negatives and past times", async () => {
+  const user = start("/admin/new", {
+    "/api/auth/me": admin,
+    "/api/events/categories?include_past=true": [],
+  });
+  const submit = await screen.findByRole("button", { name: "Create event" });
+  await user.click(submit);
+  for (const label of [
+    "Event name",
+    "Venue",
+    "Category",
+    "Start date",
+    "Hour",
+    "Minute",
+    "Ticket price ($)",
+    "Available seats",
+  ])
+    expect(screen.getByLabelText(label).getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+  const date = screen.getByLabelText("Start date");
+  const now = new Date();
+  expect(date.min).toBe(
+    new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+  );
+  fireEvent.change(date, { target: { value: date.min } });
+  const hour = screen.getByLabelText("Hour");
+  fireEvent.change(hour, {
+    target: { value: String(now.getHours()).padStart(2, "0") },
+  });
+  expect(
+    screen.getByLabelText("Minute").options[now.getMinutes() + 1].disabled,
+  ).toBe(true);
+  for (const label of ["Ticket price ($)", "Available seats"])
+    fireEvent.change(screen.getByLabelText(label), { target: { value: "-1" } });
+  await user.click(submit);
+  expect(screen.getAllByText(/cannot be negative/i)).toHaveLength(2);
+  expect(fetch.mock.calls.some(([, opts]) => opts.method === "POST")).toBe(
+    false,
+  );
+});
+it("event editor previews and removes an optional picture", async () => {
+  const user = start("/admin/new", { "/api/auth/me": admin });
+  const input = await screen.findByLabelText("Event photo (optional)");
+  await user.upload(
+    input,
+    new File(["png"], "photo.png", { type: "image/png" }),
+  );
+  expect((await screen.findByAltText("Event preview")).src).toMatch(
+    /^data:image/,
+  );
+  await user.click(screen.getByRole("button", { name: "Remove photo" }));
+  expect(screen.queryByAltText("Event preview")).toBeNull();
+});

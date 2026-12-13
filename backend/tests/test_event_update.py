@@ -83,12 +83,17 @@ def test_admin_updates_details_and_preserves_id_and_inventory(update_api):
         assert event.seats_available == 100
 
 
-def test_update_can_keep_own_code_and_allow_free_sold_out_past_event(update_api):
+def test_update_rejects_past(update_api):
+    client, _, headers, _, event_id = update_api
+    payload = event_body(starts_at="2020-01-01T12:00:00+00:00")
+    assert client.put(f"/api/events/{event_id}", json=payload, headers=headers).status_code == 422
+
+
+def test_update_can_keep_own_code_and_allow_free_sold_out_event(update_api):
     client, sessions, headers, _, event_id = update_api
     with sessions.begin() as session:
         session.get(Event, event_id).seats_available = 0
-    payload = event_body(event_code="ORIGINAL", ticket_price="0.00",
-                         starts_at="2020-01-01T12:00:00+00:00")
+    payload = event_body(event_code="ORIGINAL", ticket_price="0.00")
     response = client.put(f"/api/events/{event_id}", json=payload, headers=headers)
     assert response.status_code == 200
     assert response.json()["event_code"] == "ORIGINAL"

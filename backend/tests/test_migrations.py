@@ -110,3 +110,12 @@ def test_upgrade_adds_ordered_page_indexes(legacy_api):
     assert indexes["ix_events_start_id"] == ["starts_at", "id"]
     assert indexes["ix_bookings_owner_date_id"] == ["user_id", "booked_at", "id"]
     assert indexes["ix_bookings_event_date_id"] == ["event_id", "booked_at", "id"]
+
+
+def test_upgrade_adds_optional_image_storage(legacy_api):
+    _, sessions, engine, schema, _ = legacy_api
+    upgrade(engine, schema)
+    upgrade(engine, schema)
+    with sessions() as session:
+        event = session.get(Event, 1)
+        assert event.image_key is None and event.image_data is None

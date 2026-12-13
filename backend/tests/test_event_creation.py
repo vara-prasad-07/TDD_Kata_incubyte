@@ -102,12 +102,12 @@ def test_free_sold_out_and_custom_category_event_is_valid(event_api):
         assert event.category == "community meetup"
 
 
-def test_creation_does_not_add_a_future_date_rule_not_required_by_assessment(event_api):
+def test_creation_rejects_past(event_api):
     client, _, headers, _ = event_api
     response = client.post("/api/events", headers=headers, json=event_body(
         starts_at=(datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
     ))
-    assert response.status_code == 201
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("field,value", [
@@ -172,3 +172,42 @@ def test_concurrent_duplicate_code_creates_exactly_one_event(event_api):
     assert sorted(statuses) == [201, 409]
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(Event)) == 1
+
+
+def test_event_image_lifecycle(event_api):
+    client, sessions, headers, _ = event_api
+    png = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+           "AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+    body = event_body()
+    created = client.post("/api/events", headers=headers, json=body | {"image": png})
+    assert created.status_code == 201
+    url = created.json()["image_url"]
+    path = f"/api/events/{created.json()['id']}"
+    assert client.get(url).headers["content-type"] == "image/webp"
+    assert client.get(url).content.startswith(b"RIFF")
+    assert client.get(url + "a").status_code == 404
+    listing = client.get("/api/events", headers=headers).json()[0]
+    assert listing["image_url"] == url and "image" not in listing
+    revision = client.get(path, headers=headers).json()["revision"]
+    del body["seats_available"]
+    assert client.put(path, headers=headers, json=body).json()["image_url"] == url
+    removed = client.put(path, headers=headers, json=body | {"image": None})
+    assert removed.status_code == 200 and "image_url" not in removed.json()
+    assert client.get(url).status_code == 404
+    assert client.get(path, headers=headers).json()["revision"] != revision
+
+
+def test_invalid_image_rejected(event_api):
+    client, _, headers, _ = event_api
+    for image in ["data:image/png;base64,ZmFrZQ==", "data:image/svg+xml;base64,PHN2Zy8+"]:
+        response = client.post("/api/events", headers=headers, json=event_body(image=image))
+        assert response.status_code == 422
+
+
+def test_editor_can_reuse_historical_categories(event_api):
+    client, sessions, headers, _ = event_api
+    with sessions.begin() as session:
+        session.add(Event(**event_body(starts_at=datetime.now(timezone.utc) - timedelta(days=1))))
+    path = "/api/events/categories"
+    assert client.get(path, headers=headers).json() == []
+    assert client.get(path + "?include_past=true", headers=headers).json() == ["conference"]
