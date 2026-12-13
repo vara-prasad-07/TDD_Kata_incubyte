@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Booking, BookingStatus, Event
-from app.schemas.event import EventCreate, EventSearch
+from app.schemas.event import EventCreate, EventSearch, EventUpdate
 
 
 class EventCodeAlreadyExistsError(Exception):
@@ -123,7 +123,7 @@ def _get_event_for_update(session: Session, event_id: int) -> Event:
     return event
 
 
-def update_event(session: Session, event_id: int, details: EventCreate) -> Event:
+def update_event(session: Session, event_id: int, details: EventUpdate) -> Event:
     event = _get_event_for_update(session, event_id)
     for field, value in details.model_dump().items():
         setattr(event, field, value)
