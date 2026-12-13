@@ -155,3 +155,62 @@ def test_failed_commit_rolls_back_seat_increment(seats_api, monkeypatch):
         client.post(f"/api/events/{event_id}/add-seats", headers=headers, json={"seats": 3})
     with sessions() as session:
         assert session.get(Event, event_id).seats_available == 5
+
+
+def test_addition_reserves_capacity_for_every_confirmed_ticket(seats_api):
+    client, sessions, headers, _, event_id = seats_api
+    path = f"/api/events/{event_id}"
+    revision = client.get(path, headers=headers).json()["revision"]
+    bookings = []
+    for tickets in (2, 2, 1):
+        result = client.post(
+            path + "/book",
+            headers={**headers, "Event-Revision": revision},
+            json={"tickets": tickets},
+        )
+        assert result.status_code == 201
+        bookings.append(result.json()["id"])
+
+    def cancel(booking_id):
+        return client.post(f"/api/bookings/{booking_id}/cancel", headers=headers)
+
+    assert cancel(bookings.pop()).status_code == 200
+    # One available seat and four confirmed tickets still occupy five places.
+    keyed = {**headers, "Idempotency-Key": "capacity"}
+    rejected = client.post(path + "/add-seats", headers=keyed, json={"seats": 2_147_483_643})
+    assert rejected.status_code == 409
+    with sessions() as session:
+        assert session.get(Event, event_id).seats_available == 1
+
+    # A rejected addition must leave the key free and cancelled tickets must
+    # not count twice. Fill exactly to capacity, then restore both bookings.
+    accepted = client.post(path + "/add-seats", headers=keyed, json={"seats": 2_147_483_642})
+    assert accepted.status_code == 200
+    for booking_id in bookings:
+        assert cancel(booking_id).status_code == 200
+    with sessions() as session:
+        assert session.get(Event, event_id).seats_available == 2_147_483_647
+
+
+def test_concurrent_additions_cannot_use_reserved_cancellation_capacity(seats_api):
+    client, sessions, headers, _, event_id = seats_api
+    path = f"/api/events/{event_id}"
+    with sessions.begin() as session:
+        session.get(Event, event_id).seats_available = 2_147_483_646
+    revision = client.get(path, headers=headers).json()["revision"]
+    booked = client.post(
+        path + "/book",
+        headers={**headers, "Event-Revision": revision},
+        json={"tickets": 2},
+    )
+    assert booked.status_code == 201
+
+    def add(_):
+        return client.post(path + "/add-seats", headers=headers, json={"seats": 1}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(add, range(2))) == [200, 409]
+    cancelled = client.post(f"/api/bookings/{booked.json()['id']}/cancel", headers=headers)
+    assert cancelled.status_code == 200
+    with sessions() as session:
+        assert session.get(Event, event_id).seats_available == 2_147_483_647
