@@ -74,7 +74,7 @@ schema creation.
 
 ## Public registration
 
-Create the application tables once for local development, then start the server
+For an empty database, create the application tables once, then start the server
 from `backend/`:
 
 ```powershell
@@ -82,8 +82,7 @@ python -c "import app.models; from app.db import Base, engine; Base.metadata.cre
 python -m uvicorn main:app --reload
 ```
 
-`create_all` creates missing tables; it does not migrate existing tables. Use
-versioned migrations for future schema changes in deployed databases.
+`create_all` creates missing tables; it does not migrate existing tables. For an existing database, follow [the upgrade procedure](#upgrade-an-existing-database) before starting the server.
 
 `POST /api/auth/register` is public and accepts JSON:
 
@@ -259,29 +258,28 @@ come from authentication and the event; clients cannot override them.
 See [booking documentation](docs/api/bookings.md#post-apieventsidbook) for the
 response, validation, price history, concurrency, and retry behavior.
 
-For an existing database, apply the booking-total migration once before using
-the endpoint. From `backend/`, run with psql configured for your application
-database (the same host, user, and database as `backend/.env`):
+## Upgrade an existing database
+
+From `backend/`, verify the application database settings in the environment or
+`.env`, then run this once before deploying the new API. The command uses the
+application connection and its current schema. It does not use `TEST_DATABASE_URL`.
 
 ```powershell
-psql -v ON_ERROR_STOP=1 -f migrations/001_widen_booking_total.sql
+python migrate.py
 ```
 
-psql does not load `.env` automatically; set its PostgreSQL connection variables
-in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
-`bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)` without changing
-stored values. `create_all` does not update an existing column. Fresh databases
-created from the current models already have the new precision.
+The upgrade applies the SQL files in order within one transaction. Migration
+001 widens `bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)`.
+Migration 002 creates `idempotency_results`. Already upgraded objects are
+checked and skipped. A failed check rolls back both changes. Unexpected price
+types or incompatible replay tables require investigation before retrying.
+Schedule the upgrade for a quiet period because altering bookings needs an
+exclusive table lock. Lock acquisition times out after five seconds.
+
+Run `python -m pytest -v tests/test_migrations.py` with a separate
+`TEST_DATABASE_URL` to exercise the upgrade in disposable schemas.
 
 ## Retry protection for bookings and seat additions
-
-Before deploying to an existing database, run the following from `backend/`
-with psql connected to the application database. Fresh databases created with
-`Base.metadata.create_all` already include this table.
-
-```powershell
-psql -v ON_ERROR_STOP=1 -f migrations/002_idempotency_results.sql
-```
 
 The optional `Idempotency-Key` header identifies one action per account across
 both endpoints. Successful responses remain in `idempotency_results` without

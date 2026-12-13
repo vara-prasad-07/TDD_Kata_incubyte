@@ -12,10 +12,15 @@ Start with the [FastAPI and PostgreSQL setup](backend/README.md), then follow th
 
 | Job | Required checks | Minimum coverage |
 | --- | --- | --- |
-| Backend | Pytest against a fresh PostgreSQL 16 database, Ruff lint | 90% of Python statements in `app` and `main.py` |
+| Backend | PostgreSQL 16 migration tests, application tests, Ruff lint | 90% of Python statements in `app` and `main.py` |
 | Frontend | Vitest, ESLint, Prettier and a Vite production build | 75% of lines in frontend source files |
 
 The backend uses Python 3.11. The database and its test-only password last for one job. CI checks that `TEST_DATABASE_URL` is set before running Pytest because the local fixtures skip database tests when it is missing. Ruff formatting reports existing differences without failing the job. The frontend uses Node.js 24 and installs the versions in the npm lockfile.
+
+The backend job runs a separate **PostgreSQL migrations** step against populated
+legacy tables. It tests the maximum booking total, booking and seat retries after
+a repeat upgrade, and rollback. The step lists individual tests and saves
+`migrations.xml` in `backend-reports`. See the [database upgrade procedure](backend/README.md#upgrade-an-existing-database).
 
 ### Read a test report
 
@@ -28,7 +33,8 @@ After configuring a separate PostgreSQL test database in `backend/.env`, run the
 ```powershell
 cd backend
 python -m pip install -r requirements-dev.txt
-python -m pytest -q -rs --junitxml=reports/pytest.xml --cov=app --cov=main --cov-report=term-missing --cov-report=html:reports/coverage --cov-fail-under=90
+python -m pytest -v tests/test_migrations.py --junitxml=reports/migrations.xml
+python -m pytest -q -rs --ignore=tests/test_migrations.py --junitxml=reports/pytest.xml --cov=app --cov=main --cov-report=term-missing --cov-report=html:reports/coverage --cov-fail-under=90
 python -m ruff check .
 cd ../frontend
 npm ci

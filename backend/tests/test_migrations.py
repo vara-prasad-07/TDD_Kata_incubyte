@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import inspect, text
 
 from app.models import Booking, Event
+from migrate import upgrade
 from app.security import create_access_token, get_jwt_settings
 
 
@@ -45,7 +46,6 @@ def legacy_api(empty_api):
 
 def test_upgrade_preserves_history_and_supports_maximum_total(legacy_api):
     client, sessions, engine, schema, headers = legacy_api
-    from migrate import upgrade
 
     upgrade(engine, schema)
     with sessions() as session:
@@ -65,7 +65,6 @@ def test_repeated_upgrade_preserves_replay_results(
     legacy_api, action, field, status, remaining
 ):
     client, sessions, engine, schema, headers = legacy_api
-    from migrate import upgrade
 
     upgrade(engine, schema)
     headers["Idempotency-Key"] = "migration-test"
@@ -82,7 +81,6 @@ def test_repeated_upgrade_preserves_replay_results(
 
 def test_upgrade_rejects_incompatible_table_without_partial_changes(legacy_api):
     _, _, engine, schema, _ = legacy_api
-    from migrate import upgrade
 
     with engine.begin() as conn:
         conn.execute(text(f'CREATE TABLE "{schema}".idempotency_results (key TEXT)'))

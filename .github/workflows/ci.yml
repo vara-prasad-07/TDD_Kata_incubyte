@@ -47,6 +47,16 @@ jobs:
         run: |
           : "${TEST_DATABASE_URL:?Migration tests require TEST_DATABASE_URL}"
           python -m pytest -v tests/test_migrations.py --junitxml=reports/migrations.xml
+      - name: Show migration results in the run summary
+        if: always() && hashFiles('backend/reports/migrations.xml') != ''
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          print("### PostgreSQL migration tests")
+          for case in ET.parse("reports/migrations.xml").iter("testcase"):
+              result = next((tag for tag in ("failure", "error", "skipped") if case.find(tag) is not None), "passed")
+              print(f"- {result} `{case.attrib['name']}`")
+          PY
       - name: Test with PostgreSQL and measure coverage
         run: |
           : "${TEST_DATABASE_URL:?PostgreSQL tests require TEST_DATABASE_URL}"
