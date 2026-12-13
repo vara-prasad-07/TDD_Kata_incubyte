@@ -526,3 +526,55 @@ it("keeps checkout usable after invalid quantities and blocks invalid submits", 
   expect(confirm.disabled).toBe(false);
   expect(screen.queryByRole("alert")).toBeNull();
 });
+it("refreshes a stale checkout and waits for confirmation at the new price", async () => {
+  const user = start("/events/1", {
+    "/api/events/1": { ...event, revision: "old" },
+  });
+  const confirm = await screen.findByText("Confirm booking");
+  fetch
+    .mockResolvedValueOnce(
+      Response.json({ detail: "Review the updated price." }, { status: 409 }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ ...event, revision: "new", ticket_price: "35.00" }),
+    );
+  await user.click(confirm);
+  await screen.findByText("Review the updated price.");
+  const bookings = () =>
+    fetch.mock.calls.filter(([url]) => url.endsWith("/book"));
+  expect(bookings()).toHaveLength(1);
+  expect(bookings()[0][1].headers["Event-Revision"]).toBe("old");
+  expect(screen.getAllByText("$35").length).toBeGreaterThan(0);
+  fetch.mockRejectedValueOnce(Error("offline"));
+  await user.click(confirm);
+  expect(bookings()[1][1].headers["Event-Revision"]).toBe("new");
+});
+
+it("keeps the stale admin draft until the editor explicitly reloads", async () => {
+  const user = start("/admin/1", {
+    "/api/auth/me": admin,
+    "/api/events/1": { ...event, revision: "old" },
+    "/api/admin/events/1/bookings?page=1": { items: [], total: 0 },
+  });
+  await user.click(await screen.findByText("Edit event"));
+  fireEvent.change(screen.getByLabelText("Venue"), {
+    target: { value: "My draft" },
+  });
+  fetch.mockResolvedValueOnce(
+    Response.json({ detail: "Event changed." }, { status: 412 }),
+  );
+  await user.click(screen.getByText("Save changes"));
+  await screen.findByText("Event changed.");
+  expect(
+    fetch.mock.calls.find(([, opt]) => opt.method === "PUT")[1].headers[
+      "Event-Revision"
+    ],
+  ).toBe("old");
+  expect(screen.getByLabelText("Venue").value).toBe("My draft");
+  expect(screen.getByText("Save changes").disabled).toBe(true);
+  fetch.mockResolvedValueOnce(
+    Response.json({ ...event, venue: "Updated hall", revision: "new" }),
+  );
+  await user.click(screen.getByText("Discard draft and reload"));
+  await screen.findByText("Updated hall");
+});
