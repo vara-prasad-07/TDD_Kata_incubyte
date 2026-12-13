@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Index, CheckConstraint, DateTime, LargeBinary, Numeric, String
+from sqlalchemy import Index, CheckConstraint, DateTime, LargeBinary, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -33,6 +33,7 @@ class Event(Base):
     event_code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     venue: Mapped[str] = mapped_column(String(255))
+    city: Mapped[str | None] = mapped_column(String(100))
     category: Mapped[str] = mapped_column(String(50))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     ticket_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
@@ -58,6 +59,11 @@ class Event(Base):
             self.starts_at.astimezone(timezone.utc).isoformat(),
             format(self.ticket_price, ".2f"),
         ]
+        if self.city:
+            fields.append({"city": self.city})
         if self.image_key:
             fields.append(self.image_key)
         return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+
+Index("ix_events_city_start_id", func.lower(Event.city), Event.starts_at, Event.id)

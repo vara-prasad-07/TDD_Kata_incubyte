@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { RefreshCw, Check, Plus } from "lucide-react";
 import { api } from "./api";
 
+import { cities } from "./cities";
 import { localTime } from "./eventForm";
 
 function Field({ label, name, errors, as: Control = "input", ...props }) {
@@ -275,7 +276,22 @@ export function EventFields({ event, errors, picture, setPicture }) {
           </button>
         )}
       </div>
-      <div className="sm:col-span-2">
+      <Field
+        label="City"
+        name="city"
+        list="eventCities"
+        placeholder="Select or enter a city"
+        maxLength={100}
+        defaultValue={event?.city}
+        errors={errors}
+        required={!event || !!event.city}
+      />
+      <datalist id="eventCities">
+        {cities.map((city) => (
+          <option key={city} value={city} />
+        ))}
+      </datalist>
+      <div>
         <Field
           name="venue"
           label="Venue"

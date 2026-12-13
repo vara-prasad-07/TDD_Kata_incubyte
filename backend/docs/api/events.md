@@ -78,6 +78,23 @@ seven days' event count in `week`, available seat sum in `available`, and
 sold-out upcoming event count in `sold`. Metrics cover every upcoming event.
 Missing credentials return 401 and regular accounts receive 403.
 
+## GET /api/events/cities
+
+Authenticated users can list distinct city names from upcoming events. The
+customer picker combines these with a built-in list of Indian cities so new
+locations entered by admins can be discovered without a frontend release.
+
+`GET /api/events`, `GET /api/events/search` and `GET /api/events/categories`
+accept an optional `city` parameter. Matching ignores case and surrounding
+spaces but requires the entire name. For example, `?city=Mumbai&page=1`
+excludes Navi Mumbai. The database filters before counting or paginating.
+Omit the parameter to include all locations and events with no assigned city.
+
+POST and PUT accept a `city` string of 1 to 100 characters after trimming.
+The admin form requires it for new events. Earlier API clients can omit it.
+On PUT, omission preserves the existing value and `null` clears it. Responses
+include `city` when assigned. Changing the city changes the event revision.
+
 ## GET /api/events/categories
 
 Authenticated users receive the sorted, distinct category names of upcoming
@@ -227,7 +244,7 @@ curl 'http://localhost:8000/api/events/1' \
 
 Save the `revision` from this response alongside the displayed details. Send it
 unchanged in the optional `Event-Revision` header to guard a booking or PUT. It covers
-the event ID, all six required details and the optional photo key. Inventory changes alone preserve it.
+the event ID, all six required details, city when assigned and the optional photo key. Inventory changes alone preserve it.
 
 **Business rules:** Lookup uses the event ID. Past, started, and sold-out events
 are included. Prices are decimal strings and start times include a timezone.

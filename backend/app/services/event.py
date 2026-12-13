@@ -101,16 +101,32 @@ def _event_page(session, statement, filters):
     return dict(items=items, page=page, page_size=size, **stats)
 
 
+def _in_city(query, city: str | None):
+    if city:
+        return query.where(func.lower(Event.city) == city.lower())
+    return query
+
+
+def upcoming_cities(session: Session):
+    query = (
+        select(Event.city)
+        .where(Event.city.is_not(None), Event.starts_at > datetime.now(timezone.utc))
+        .distinct()
+        .order_by(Event.city)
+    )
+    return list(session.scalars(query))
+
+
 def get_upcoming_events(session: Session, filters: EventList):
     statement = select(Event).where(Event.starts_at > datetime.now(timezone.utc))
-    return _event_page(session, statement, filters)
+    return _event_page(session, _in_city(statement, filters.city), filters)
 
 
-def event_categories(session: Session, include_past: bool):
+def event_categories(session: Session, include_past: bool, city: str | None):
     query = select(Event.category).distinct().order_by(Event.category)
     if not include_past:
         query = query.where(Event.starts_at > datetime.now(timezone.utc))
-    return list(session.scalars(query))
+    return list(session.scalars(_in_city(query, city)))
 
 
 def get_event_image(session: Session, event_id: int, key: str) -> bytes | None:
@@ -149,7 +165,7 @@ def search_events(session: Session, filters: EventSearch):
             statement = statement.where(Event.seats_available == 0)
     if filters.q:
         fields = func.concat_ws(
-            " ", Event.name, Event.event_code, Event.category, Event.venue
+            " ", Event.name, Event.event_code, Event.category, Event.venue, Event.city
         )
         statement = statement.where(fields.icontains(filters.q, autoescape=True))
     if filters.name is not None:
@@ -170,7 +186,7 @@ def search_events(session: Session, filters: EventSearch):
         statement = statement.where(Event.ticket_price >= filters.min_price)
     if filters.max_price is not None:
         statement = statement.where(Event.ticket_price <= filters.max_price)
-    return _event_page(session, statement, filters)
+    return _event_page(session, _in_city(statement, filters.city), filters)
 
 
 def _commit_event_changes(session: Session) -> None:
@@ -217,7 +233,7 @@ def update_event(session: Session, event_id: int, details: EventUpdate, revision
     """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
     check_revision(event, revision)
-    for field, value in details.model_dump(exclude={"image"}).items():
+    for field, value in details.model_dump(exclude={"image"}, exclude_unset=True).items():
         setattr(event, field, value)
     _apply_photo(event, details)
     _commit_event_changes(session)

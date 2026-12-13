@@ -289,6 +289,7 @@ Migration 002 creates `idempotency_results`. Migration 003 adds ordered
 indexes for event dates and booking history by user or event. Migration 004
 adds nullable photo storage to events. Migration 005 adds a session version
 to each user for [password changes](docs/api/auth.md#signed-in-password-changes).
+Migration 006 adds an optional event city and an index for city and date queries.
 Apply migrations before upgrading the API. Index creation
 can block writes, so schedule upgrades of large databases accordingly. Already upgraded objects are
 checked and skipped. A failed check rolls back the transaction. Unexpected price

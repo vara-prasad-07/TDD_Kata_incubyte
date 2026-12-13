@@ -1,3 +1,4 @@
+import { canonicalCity } from "./cities";
 export function localTime(d) {
   return new Date(+d - d.getTimezoneOffset() * 60000)
     .toISOString()
@@ -23,6 +24,8 @@ export function eventBody(form, event) {
     }
   }
   const { start_date, hour, minute, ...body } = fields;
+  const city = canonicalCity(form.elements.city.value);
+  if (city) body.city = city;
   if (!event) body.seats_available = Number(body.seats_available);
   const local = start_date + "T" + hour + ":" + minute;
   if (start_date && start_date < localTime(new Date()).slice(0, 10))

@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import (
-    AddSeatsRequest, EventCreate, EventDetailResponse, EventList, EventPage, EventResponse, EventSearch, EventUpdate,
+    City, AddSeatsRequest, EventCreate, EventDetailResponse, EventList, EventPage, EventResponse, EventSearch, EventUpdate,
 )
 from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
@@ -26,6 +26,7 @@ from app.services.event import (
     search_events,
     stage_seat_addition,
     event_categories,
+    upcoming_cities,
     get_event_image,
     update_event,
 )
@@ -150,8 +151,17 @@ def list_events(
 
 
 @router.get("/categories", response_model=list[str], dependencies=[Depends(get_current_user)])
-def list_categories(session: Annotated[Session, Depends(get_db)], include_past: bool = False):
-    return event_categories(session, include_past)
+def list_categories(
+    session: Annotated[Session, Depends(get_db)],
+    include_past: bool = False,
+    city: City | None = None,
+):
+    return event_categories(session, include_past, city)
+
+
+@router.get("/cities", response_model=list[str], dependencies=[Depends(get_current_user)])
+def list_cities(session: Annotated[Session, Depends(get_db)]):
+    return upcoming_cities(session)
 
 
 @router.get("/{id}/image/{key}", response_class=Response)

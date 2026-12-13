@@ -71,6 +71,7 @@ def test_ui(auth_api):
             fill("confirm", password)
             click("Create account")
             check_welcome("welcome-mobile")
+            click("All cities")
             p.locator(".card").first.wait_for()
             shot("explore-mobile")
             p.set_viewport_size(dict(width=1366, height=850))
@@ -158,6 +159,7 @@ def test_ui(auth_api):
             for n, v in dict(
                 name="New test",
                 venue="Park",
+                city="Mumbai",
                 category="Sports",
                 start_date="2030-01-01",
                 ticket_price="14",

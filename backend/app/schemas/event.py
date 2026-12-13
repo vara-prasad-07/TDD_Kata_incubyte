@@ -2,12 +2,15 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from app.schemas.image import event_image
 from app.schemas.page import Page, PageRequest
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+
+
+City = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class EventDetails(BaseModel):
@@ -21,6 +24,7 @@ class EventDetails(BaseModel):
     ticket_price: Decimal = Field(
         ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
+    city: City | None = None
     image: bytes | None = None
 
     _validate_image = field_validator(
@@ -50,6 +54,7 @@ class AddSeatsRequest(BaseModel):
 
 
 class EventList(PageRequest):
+    city: City | None = None
     sort: Literal["date", "low", "high"] = "date"
 
 
@@ -92,6 +97,7 @@ class EventResponse(BaseModel):
     starts_at: datetime
     ticket_price: Decimal
     seats_available: int
+    city: str | None = Field(default=None, exclude_if=lambda value: value is None)
     image_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 

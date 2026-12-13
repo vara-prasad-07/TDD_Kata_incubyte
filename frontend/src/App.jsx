@@ -21,6 +21,7 @@ import { Explore, Detail } from "./Explore";
 import { History, Receipt } from "./Bookings";
 import { Profile } from "./Profile";
 import { Password } from "./Password";
+import { CityPicker, useCity } from "./CityPicker";
 import { Workspace } from "./Workspace";
 
 function Brand() {
@@ -164,7 +165,9 @@ function Auth({ onLogin, expired }) {
     </main>
   );
 }
-function SignedIn({ user, logout }) {
+function SignedIn({ user, logout, welcoming }) {
+  const [city, remember] = useCity(user.id);
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   if (user.is_admin && pathname === "/")
     return <Navigate to="/admin" replace />;
@@ -180,6 +183,16 @@ function SignedIn({ user, logout }) {
           <Link to="/explore">
             <Brand />
           </Link>
+          <CityPicker
+            city={city}
+            initial={
+              !welcoming && (pathname === "/" || pathname === "/explore")
+            }
+            onChange={(value, explore) => {
+              remember(value);
+              if (explore) navigate("/explore");
+            }}
+          />
           <nav>
             <NavLink
               to="/explore"
@@ -218,8 +231,8 @@ function SignedIn({ user, logout }) {
       </header>
       <main className="wrap page">
         <Routes>
-          <Route path="/" element={<Explore />} />
-          <Route path="/explore" element={<Explore />} />
+          <Route path="/" element={<Explore city={city} />} />
+          <Route path="/explore" element={<Explore city={city} />} />
           <Route path="/events/:id" element={<Detail userId={user.id} />} />
           <Route
             path="/profile"
@@ -321,6 +334,7 @@ export default function App() {
       <Load key={revision} path="/auth/me">
         {(user) => (
           <SignedIn
+            welcoming={!!welcome}
             user={user}
             logout={() => {
               logout();

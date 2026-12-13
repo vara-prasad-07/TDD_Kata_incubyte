@@ -141,7 +141,10 @@ function EventList({ events }) {
             {e.image_url && <img src={e.image_url} alt="" />}
             <div>
               <b>{e.name}</b>
-              <p>{e.venue}</p>
+              <p>
+                {e.venue}
+                {e.city && ", " + e.city}
+              </p>
             </div>
           </div>
           <div className="lineDate">{when(e.starts_at)}</div>

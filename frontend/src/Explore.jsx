@@ -33,6 +33,7 @@ export function Meta({ event }) {
       <span>
         <MapPin />
         {event.venue}
+        {event.city && ", " + event.city}
       </span>
     </div>
   );
@@ -204,7 +205,7 @@ function Card({ event }) {
     </article>
   );
 }
-function Results({ data, filtered, sort, setSort, onPage }) {
+function Results({ city, data, filtered, sort, setSort, onPage }) {
   useClock();
   const events = data.items;
   return (
@@ -212,6 +213,7 @@ function Results({ data, filtered, sort, setSort, onPage }) {
       <div className="spread sectionTitle">
         <h2>
           {filtered ? "Search results" : "Upcoming events"}{" "}
+          {city && "in " + city + " "}
           <small>{data.total}</small>
         </h2>
         <select
@@ -233,11 +235,18 @@ function Results({ data, filtered, sort, setSort, onPage }) {
       ) : (
         <div className="center">
           <Ticket />
-          <h3>{filtered ? "No matching events" : "No upcoming events"}</h3>
+          <h3>
+            {filtered ? "No matching events" : "No upcoming events"}
+            {city && " in " + city}
+          </h3>
           {filtered ? (
             <Link to="/explore">Clear filters</Link>
           ) : (
-            <p>Check back for new dates.</p>
+            <p>
+              {city
+                ? "Choose a different city or browse All cities."
+                : "Check back for new dates."}
+            </p>
           )}
         </div>
       )}
@@ -245,7 +254,7 @@ function Results({ data, filtered, sort, setSort, onPage }) {
     </>
   );
 }
-function Catalog({ categories }) {
+function Catalog({ categories, city }) {
   const [params, set] = useSearchParams();
   const fields = Object.fromEntries(
     [...params].filter(([key]) =>
@@ -274,7 +283,9 @@ function Catalog({ categories }) {
   const sort = ["low", "high"].includes(params.get("sort"))
     ? params.get("sort")
     : "date";
+  if (city) query.set("city", city);
   query.set("page", pageNumber(params));
+  if (city && filtered) query.set("status", "upcoming");
   if (sort !== "date") query.set("sort", sort);
   function update(values) {
     const next = new URLSearchParams(params);
@@ -397,6 +408,7 @@ function Catalog({ categories }) {
               )}
               {!filtered && form}
               <Results
+                city={city}
                 data={data}
                 filtered={filtered}
                 sort={sort}
@@ -410,10 +422,14 @@ function Catalog({ categories }) {
     </>
   );
 }
-export function Explore() {
+export function Explore({ city }) {
   return (
-    <Load path="/events/categories">
-      {(categories) => <Catalog categories={categories} />}
+    <Load
+      path={
+        "/events/categories" + (city ? "?city=" + encodeURIComponent(city) : "")
+      }
+    >
+      {(categories) => <Catalog categories={categories} city={city} />}
     </Load>
   );
 }

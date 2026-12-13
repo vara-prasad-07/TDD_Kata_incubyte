@@ -19,9 +19,11 @@ Keep the terminal open. When the app logs `Application startup complete`, open *
 | Customer | `customer@example.com` | `Demo1234!` |
 | Administrator | `admin@example.com` | `Demo1234!` |
 
-1. Sign in as the customer, book an available event and cancel it from **My bookings**. Open the profile icon and check **My cancellations**.
+1. Sign in as the customer. Choose **Mumbai** for a sample concert or **All cities** for the full catalogue. Book an available event and cancel it from **My bookings**. Open the profile icon and check **My cancellations**.
 2. Sign out and use the administrator account to create an event, add seats or review bookings.
 3. Explore the [interactive API documentation](http://localhost:8088/docs) or the [API reference](backend/docs/API.md).
+
+Use the location pin in the customer header to switch cities. The app remembers the choice for this account on this browser without asking for GPS access. City selection filters discovery only. Booking history and admin reports still cover every city. Older events without a city appear under **All cities** until an admin edits them.
 
 This is a local demo with public sample credentials. Only the web port is published, on the loopback interface. If port 8088 is busy, set `IRL_PORT` to another free port before running the command.
 
