@@ -270,7 +270,7 @@ function SignedIn({ user, logout }) {
         <Routes>
           <Route path="/" element={<Explore />} />
           <Route path="/explore" element={<Explore />} />
-          <Route path="/events/:id" element={<Detail />} />
+          <Route path="/events/:id" element={<Detail userId={user.id} />} />
           <Route path="/bookings" element={<History />} />
           <Route path="/bookings/:id" element={<Receipt />} />
           <Route path="*" element={<Navigate to="/" replace />} />

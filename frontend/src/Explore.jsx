@@ -388,8 +388,7 @@ function Catalog({ events }) {
 export function Explore() {
   return <Load path="/events">{(events) => <Catalog events={events} />}</Load>;
 }
-function Order({ initial }) {
-  const post = useInventoryPost();
+function Order({ initial, userId }) {
   useClock();
   const [event, set] = useState(initial);
   const [quantity, change] = useState("1");
@@ -401,12 +400,16 @@ function Order({ initial }) {
   const { busy, run, error } = useAction();
   const nav = useNavigate();
   const path = "/events/" + event.id;
+  const { post, pending } = useInventoryPost(userId, path + "/book");
   function book(e) {
     e.preventDefault();
     if (!valid || closed(event)) return;
+    submit(tickets);
+  }
+  function submit(tickets) {
     run(async () => {
       try {
-        const booking = await post(path + "/book", { tickets }, event.revision);
+        const booking = await post({ tickets }, event.revision);
         nav("/bookings/" + booking.id, {
           replace: true,
           state: { created: booking.id },
@@ -437,6 +440,23 @@ function Order({ initial }) {
         <Meta event={event} />
       </div>
       <form className="panel order" onSubmit={book}>
+        {!busy &&
+          pending.map(({ key, data }) => (
+            <div key={key}>
+              <p>
+                We could not confirm your earlier booking. Retry it to get the
+                original result or complete the request.
+              </p>
+              <button
+                type="button"
+                className="outlineBtn"
+                onClick={() => submit(data.tickets)}
+              >
+                Retry booking ({data.tickets}{" "}
+                {data.tickets === 1 ? "ticket" : "tickets"})
+              </button>
+            </div>
+          ))}
         <div className="spread orderTitle">
           <h2>Your tickets</h2>
           <Ticket />
@@ -518,7 +538,7 @@ function Order({ initial }) {
     </section>
   );
 }
-export function Detail() {
+export function Detail({ userId }) {
   const { id } = useParams();
   return (
     <>
@@ -527,7 +547,7 @@ export function Detail() {
         Back to events
       </Link>
       <Load path={"/events/" + id}>
-        {(event) => <Order key={id} initial={event} />}
+        {(event) => <Order key={id} initial={event} userId={userId} />}
       </Load>
     </>
   );

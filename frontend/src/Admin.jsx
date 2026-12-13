@@ -237,11 +237,20 @@ export function Report({ id }) {
     </>
   );
 }
-function Controls({ event, refresh }) {
-  const post = useInventoryPost();
+function Controls({ event, refresh, userId }) {
+  const { post, pending } = useInventoryPost(
+    userId,
+    "/events/" + event.id + "/add-seats",
+  );
   const [editing, edit] = useState(false);
   const nav = useNavigate();
   const { run, busy, error } = useAction();
+  function addSeats(seats) {
+    run(async () => {
+      await post({ seats });
+      refresh();
+    });
+  }
   if (editing)
     return (
       <Editor
@@ -284,12 +293,7 @@ function Controls({ event, refresh }) {
           onSubmit={(e) => {
             e.preventDefault();
             const seats = Number(e.currentTarget.elements.seats.value);
-            run(async () => {
-              await post("/events/" + event.id + "/add-seats", {
-                seats,
-              });
-              refresh();
-            });
+            addSeats(seats);
           }}
         >
           <input
@@ -308,16 +312,36 @@ function Controls({ event, refresh }) {
         </form>
       </div>
       {error}
+      {!busy &&
+        pending.map(({ key, data }) => (
+          <div key={key}>
+            <p>We could not confirm your earlier seat addition.</p>
+            <button
+              type="button"
+              className="outlineBtn"
+              onClick={() => addSeats(data.seats)}
+            >
+              Retry adding {data.seats} {data.seats === 1 ? "seat" : "seats"}
+            </button>
+          </div>
+        ))}
       <Report id={event.id} />
     </section>
   );
 }
-export function AdminEvent() {
+export function AdminEvent({ userId }) {
   const { id } = useParams(),
     [version, set] = useState(0);
   return (
     <Load key={version} path={"/events/" + id}>
-      {(event) => <Controls event={event} refresh={() => set(version + 1)} />}
+      {(event) => (
+        <Controls
+          key={event.id}
+          event={event}
+          userId={userId}
+          refresh={() => set(version + 1)}
+        />
+      )}
     </Load>
   );
 }

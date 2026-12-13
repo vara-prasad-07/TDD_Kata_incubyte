@@ -89,26 +89,46 @@ export function Load({ path, children, fallback }) {
     );
   return children(state.data);
 }
-export function useInventoryPost() {
-  // Keep the key across uncertain outcomes while this form is mounted.
-  const pending = useRef(new Map());
-  return async (path, data, revision) => {
-    const request = JSON.stringify([path, data, revision]);
-    const key = pending.current.get(request) ?? crypto.randomUUID();
-    pending.current.set(request, key);
+export function useInventoryPost(userId, path) {
+  const storageKey = "irl:pending:" + userId + ":" + path;
+  function read() {
+    return JSON.parse(sessionStorage.getItem(storageKey) ?? "{}");
+  }
+  const [pending, setPending] = useState(read);
+  function save(requests) {
+    if (Object.keys(requests).length)
+      sessionStorage.setItem(storageKey, JSON.stringify(requests));
+    else sessionStorage.removeItem(storageKey);
+    setPending(requests);
+  }
+  async function post(data, revision) {
+    const request = JSON.stringify(data);
+    const requests = read();
+    const attempt = requests[request] ?? {
+      key: crypto.randomUUID(),
+      data,
+      revision,
+    };
+    save({ ...requests, [request]: attempt });
+    function finish() {
+      const current = read();
+      if (current[request]?.key !== attempt.key) return;
+      delete current[request];
+      save(current);
+    }
     try {
       const result = await api(path, "POST", data, {
-        idempotencyKey: key,
-        revision,
+        idempotencyKey: attempt.key,
+        revision: attempt.revision,
       });
-      pending.current.delete(request);
+      finish();
       return result;
     } catch (error) {
-      if (error.status >= 400 && error.status < 500 && error.status !== 408)
-        pending.current.delete(request);
+      if ([400, 404, 409, 412, 422, 428].includes(error.status)) finish();
       throw error;
     }
-  };
+  }
+  return { post, pending: Object.values(pending) };
 }
 
 export function useAction() {

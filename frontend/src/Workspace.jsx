@@ -86,7 +86,7 @@ export function Workspace({ user, logout, brand }) {
           <Route path="/admin/events" element={<Catalog view="events" />} />
           <Route path="/admin/bookings" element={<Catalog view="bookings" />} />
           <Route path="/admin/new" element={<Editor />} />
-          <Route path="/admin/:id" element={<AdminEvent />} />
+          <Route path="/admin/:id" element={<AdminEvent userId={user.id} />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </main>
