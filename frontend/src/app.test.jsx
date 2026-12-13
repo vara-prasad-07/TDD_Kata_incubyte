@@ -578,3 +578,90 @@ it("keeps the stale admin draft until the editor explicitly reloads", async () =
   await user.click(screen.getByText("Discard draft and reload"));
   await screen.findByText("Updated hall");
 });
+
+function reopenInventory(path, account = 7, details = event) {
+  cleanup();
+  return start(path, {
+    "/api/auth/me": { ...admin, id: account },
+    "/api/events/1": { ...details, revision: details.revision ?? "original" },
+    "/api/admin/events/1/bookings?page=1": { items: [], total: 0 },
+  });
+}
+
+function lastInventoryRequest(action) {
+  return fetch.mock.calls.findLast(([url]) => url.endsWith("/" + action))[1];
+}
+
+it.each(inventoryForms)(
+  "keeps the same key after refreshing %s during an in-flight POST",
+  async (path, label, action) => {
+    async function submit() {
+      const user = reopenInventory(path);
+      const button = await screen.findByText(label);
+      if (action === "add-seats")
+        await user.type(screen.getByLabelText("Additional seats"), "1");
+      fetch.mockImplementationOnce(() => new Promise(() => {}));
+      await user.click(button);
+      return lastInventoryRequest(action).headers["Idempotency-Key"];
+    }
+    const first = await submit();
+    expect(first).toBeTruthy();
+    expect(await submit()).toBe(first);
+  },
+);
+
+it("recovers a sold-out booking after refresh using the original revision and quantity", async () => {
+  const path = "/events/1";
+  let user = reopenInventory(path);
+  await user.click(await screen.findByLabelText("Add ticket"));
+  fetch.mockRejectedValueOnce(Error("offline"));
+  await user.click(screen.getByText("Confirm booking"));
+  await screen.findByText(/Connection lost/);
+  const original = lastInventoryRequest("book");
+  user = reopenInventory(path, 7, {
+    ...event,
+    seats_available: 0,
+    revision: "changed",
+  });
+  const retry = await screen.findByText("Retry booking (2 tickets)");
+  expect(
+    fetch.mock.calls.some(([, options]) => options.method === "POST"),
+  ).toBe(false);
+  fetch.mockImplementationOnce(() => new Promise(() => {}));
+  await user.click(retry);
+  const replay = lastInventoryRequest("book");
+  expect(replay.headers).toEqual(original.headers);
+  expect(replay.body).toBe('{"tickets":2}');
+});
+
+it("isolates pending seats by account and retires the key after success", async () => {
+  async function submit(id, success = false) {
+    const user = reopenInventory("/admin/1", id);
+    await user.type(await screen.findByLabelText("Additional seats"), "3");
+    if (success) fetch.mockResolvedValueOnce(Response.json(event));
+    else fetch.mockRejectedValueOnce(Error("offline"));
+    await user.click(screen.getByText("Add seats"));
+    if (!success) await screen.findByText(/Connection lost/);
+    return lastInventoryRequest("add-seats").headers["Idempotency-Key"];
+  }
+  const first = await submit(7);
+  expect(await submit(8)).not.toBe(first);
+  expect(await submit(7, true)).toBe(first);
+  expect(await submit(7)).not.toBe(first);
+});
+
+it("retires rejected requests across refresh but keeps server failures retryable", async () => {
+  async function submit(status) {
+    const user = reopenInventory("/events/1");
+    const button = await screen.findByText("Confirm booking");
+    fetch.mockResolvedValueOnce(
+      Response.json({ detail: "Request failed" }, { status }),
+    );
+    await user.click(button);
+    await screen.findByText("Request failed");
+    return lastInventoryRequest("book").headers["Idempotency-Key"];
+  }
+  const key = await submit(503);
+  expect(await submit(409)).toBe(key);
+  expect(await submit(503)).not.toBe(key);
+});
