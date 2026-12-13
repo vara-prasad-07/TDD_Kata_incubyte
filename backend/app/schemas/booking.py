@@ -29,3 +29,29 @@ class BookingResponse(BaseModel):
 
 class BookingDetailResponse(BookingResponse):
     event: EventResponse
+
+
+class BookingCustomerResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+
+
+class AdminBookingResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: int
+    tickets: int
+    total_price: Decimal
+    booked_at: datetime
+    status: BookingStatus
+    customer: BookingCustomerResponse = Field(validation_alias="user")
+
+
+class EventBookingsPage(BaseModel):
+    items: list[AdminBookingResponse]
+    total: int
+    page: int
+    page_size: int
