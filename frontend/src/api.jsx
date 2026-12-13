@@ -67,8 +67,8 @@ export function Load({ path, children, fallback }) {
   if (state.path !== path)
     return (
       fallback ?? (
-        <div className="center" role="status">
-          Loading…
+        <div className="pageLoader" role="status">
+          <img src="/irl-loader.svg" alt="Loading" width="112" height="96" />
         </div>
       )
     );

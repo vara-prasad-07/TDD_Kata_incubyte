@@ -67,6 +67,14 @@ it("keeps free events and trims search filters", () => {
   expect(params.get("max_price")).toBe("0");
   expect(new Date(params.get("date_to")).getHours()).toBe(23);
 });
+it("shows the IRL loader until the event arrives", async () => {
+  start("/events/1", { "/api/events/1": event });
+  expect(screen.getByAltText("Loading").getAttribute("src")).toBe(
+    "/irl-loader.svg",
+  );
+  await screen.findByRole("button", { name: "Add ticket" });
+  expect(screen.queryByAltText("Loading")).toBeNull();
+});
 it("limits quantity and sends only the selected count", async () => {
   const user = start("/events/1", {
     "/api/events/1": event,

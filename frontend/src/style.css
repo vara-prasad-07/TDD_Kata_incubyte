@@ -680,6 +680,13 @@ dialog::backdrop {
 dialog p {
   margin: 16px 0 26px;
 }
+.pageLoader {
+  display: grid;
+  place-items: center;
+  margin: 5vh auto;
+  padding: 0;
+  background: transparent;
+}
 .center {
   text-align: center;
   margin: 5vh auto;
