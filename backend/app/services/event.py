@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from psycopg.errors import RestrictViolation, UniqueViolation
+from psycopg.errors import ForeignKeyViolation, RestrictViolation, UniqueViolation
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -102,7 +102,7 @@ def _commit_event_changes(session: Session) -> None:
         ):
             raise EventCodeAlreadyExistsError from None
         if (
-            isinstance(error.orig, RestrictViolation)
+            isinstance(error.orig, (ForeignKeyViolation, RestrictViolation))
             and error.orig.diag.constraint_name == "bookings_event_id_fkey"
         ):
             raise EventHasBookingsError from None
