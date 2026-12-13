@@ -6,9 +6,39 @@
 
 IRL lets customers find events by city, name, venue, category, date and price. Customers can book multiple seats, view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
 
-The React and Tailwind frontend calls a FastAPI service backed by PostgreSQL. The API checks ownership and permissions, rejects duplicate event codes and locks the event row when inventory changes. Each booking retains its original total, even if an administrator changes the ticket price later. Cancelling a booking returns its seats exactly once.
+[Docker demo](#quick-start-for-judges) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Screenshots](#screenshots) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
 
-[Docker demo](#quick-start-for-judges) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Screenshots](#screenshots) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
+## Tech stack
+
+| Layer | Technologies |
+| --- | --- |
+| [Frontend](frontend/package.json) | JavaScript, React 19, React Router 7, Tailwind CSS 4, Vite 8 |
+| [Backend](backend/requirements.txt) | Python 3.11, FastAPI, Pydantic 2, Uvicorn |
+| Authentication | Argon2 password hashing with pwdlib, JWT access tokens with PyJWT |
+| Data | PostgreSQL, SQLAlchemy 2, psycopg 3, [SQL migrations](backend/migrations/) |
+| Testing and CI | pytest, Vitest, React Testing Library, Ruff, ESLint, GitHub Actions |
+| Deployment | Netlify, Vercel and Neon for the hosted app. Docker Compose with PostgreSQL 16 for the local demo |
+
+## System architecture
+
+![Hosted requests flow from React through Netlify to FastAPI on Vercel. The API calls services that use SQLAlchemy to access PostgreSQL on Neon.](docs/diagrams/architecture.drawio.svg)
+
+The green blocks run inside one FastAPI application. [Routes](backend/app/api/) validate requests and check permissions. [Services](backend/app/services/) apply booking rules and update the database. In the Docker demo, FastAPI also serves the React build, so the browser uses one local server for both the UI and the API.
+
+**When two customers request the last seat**, the [booking service](backend/app/services/booking.py) locks the event row before checking availability. The second request waits, then sees the updated seat count. A cancellation checks the booking status under lock so it can return the seats only once.
+
+## Database schema
+
+![Users and events each have a one-to-many relationship with bookings. Each user can also have multiple idempotency results.](docs/diagrams/schema.drawio.svg)
+
+`PK` = primary key · `FK` = foreign key · `UQ` = unique · `?` = nullable · `0..*` = zero or more
+
+- Each booking links one user to one event. Its `total_price` stays fixed even if the event price changes. Cancelled bookings remain in the history.
+- The composite key `(user_id, key)` identifies a saved inventory request. [Retrying the same request](backend/app/services/idempotency.py) with that key returns the saved response. Reusing it for different input raises a conflict.
+
+[SQLAlchemy models](backend/app/models/) · [Database migrations](backend/migrations/)
+
+**Edit the diagrams** by dragging either local file from [docs/diagrams](docs/diagrams/) into [diagrams.net](https://app.diagrams.net/). Move the blocks on the canvas and save as SVG with **Include a copy of my diagram** enabled to keep the README preview editable.
 
 ## Quick start for judges
 
