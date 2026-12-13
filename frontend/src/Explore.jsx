@@ -392,7 +392,12 @@ function Order({ initial }) {
   const post = useInventoryPost();
   useClock();
   const [event, set] = useState(initial);
-  const [count, change] = useState(1);
+  const [quantity, change] = useState("1");
+  const tickets = Number(quantity);
+  const valid =
+    Number.isInteger(tickets) &&
+    tickets > 0 &&
+    tickets <= event.seats_available;
   const { busy, run, error } = useAction();
   const nav = useNavigate();
   const path = "/events/" + event.id;
@@ -401,9 +406,7 @@ function Order({ initial }) {
     if (!valid || closed(event)) return;
     run(async () => {
       try {
-        const booking = await post(path + "/book", {
-          tickets: Number(count),
-        });
+        const booking = await post(path + "/book", { tickets });
         nav("/bookings/" + booking.id, {
           replace: true,
           state: { created: booking.id },
@@ -411,14 +414,12 @@ function Order({ initial }) {
       } catch (err) {
         if (err.status === 409) {
           set(await api(path));
-          change(1);
+          change("1");
         }
         throw err;
       }
     });
   }
-  const valid =
-    Number.isInteger(+count) && count > 0 && count <= event.seats_available;
   return (
     <section className="checkout">
       {busy && <BookingProgress />}
@@ -458,8 +459,8 @@ function Order({ initial }) {
                   type="button"
                   className="outlineBtn"
                   aria-label="Remove ticket"
-                  disabled={busy || count <= 1}
-                  onClick={() => change(+count - 1)}
+                  disabled={busy || tickets <= 1}
+                  onClick={() => change(String(tickets - 1))}
                 >
                   <Minus />
                 </button>
@@ -470,15 +471,15 @@ function Order({ initial }) {
                   required
                   min="1"
                   max={event.seats_available}
-                  value={count}
+                  value={quantity}
                   onChange={(e) => change(e.target.value)}
                 />
                 <button
                   type="button"
                   className="outlineBtn"
                   aria-label="Add ticket"
-                  disabled={busy || count >= event.seats_available}
-                  onClick={() => change(+count + 1)}
+                  disabled={busy || tickets >= event.seats_available}
+                  onClick={() => change(String(tickets + 1))}
                 >
                   <Plus />
                 </button>
@@ -489,13 +490,13 @@ function Order({ initial }) {
                 <b>Total</b>
                 {valid && (
                   <p>
-                    {count} {+count === 1 ? "ticket" : "tickets"} &times;{" "}
+                    {tickets} {tickets === 1 ? "ticket" : "tickets"} &times;{" "}
                     {money(event.ticket_price)}
                   </p>
                 )}
               </div>
               <strong>
-                {valid ? money(total(event.ticket_price, Number(count))) : "�"}
+                {valid ? money(total(event.ticket_price, tickets)) : "�"}
               </strong>
             </div>
           </>
