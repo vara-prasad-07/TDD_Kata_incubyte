@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
-from app.models import User
+from app.models import Event, User
 from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse, EventSearch
 from app.services.booking import BookingConflictError, create_booking
@@ -114,6 +114,28 @@ def find_events(
     session: Annotated[Session, Depends(get_db)],
 ):
     return search_events(session, filters)
+
+
+@router.get(
+    "/{id}",
+    response_model=EventResponse,
+    dependencies=[Depends(get_current_user)],
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        404: {"description": "Event not found"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def event_detail(
+    event_id: Annotated[int, Path(alias="id", gt=0)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    event = session.get(Event, event_id)
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
+        )
+    return event
 
 
 @router.post(
