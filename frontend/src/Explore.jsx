@@ -406,7 +406,7 @@ function Order({ initial }) {
     if (!valid || closed(event)) return;
     run(async () => {
       try {
-        const booking = await post(path + "/book", { tickets });
+        const booking = await post(path + "/book", { tickets }, event.revision);
         nav("/bookings/" + booking.id, {
           replace: true,
           state: { created: booking.id },

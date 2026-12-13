@@ -72,6 +72,10 @@ class EventResponse(BaseModel):
     seats_available: int
 
 
+class EventDetailResponse(EventResponse):
+    revision: str = Field(description="Send as Event-Revision when booking or editing.")
+
+
 class EventSummaryResponse(BaseModel):
     event_id: int
     confirmed_tickets: int

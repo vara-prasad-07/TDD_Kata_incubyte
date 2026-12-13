@@ -34,7 +34,9 @@ def update_api(auth_api):
         session.flush()
         admin_id, event_id = admin.id, event.id
     token = create_access_token(admin_id, get_jwt_settings())
-    return client, sessions, {"Authorization": f"Bearer {token}"}, admin_id, event_id
+    headers = {"Authorization": f"Bearer {token}"}
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
+    return client, sessions, headers, admin_id, event_id
 
 
 @pytest.mark.parametrize("headers", [
@@ -158,7 +160,8 @@ def test_concurrent_updates_cannot_claim_same_code(update_api):
     assert other.status_code == 201
 
     def update(target_id):
-        return client.put(f"/api/events/{target_id}", headers=headers, json=event_body()).status_code
+        revision = client.get(f"/api/events/{target_id}", headers=headers).json()["revision"]
+        return client.put(f"/api/events/{target_id}", headers={**headers, "Event-Revision": revision}, json=event_body()).status_code
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         statuses = list(pool.map(update, [event_id, other.json()["id"]]))
@@ -228,7 +231,12 @@ def test_concurrent_detail_edit_preserves_inventory_changes(update_api, operatio
         inventory_future = pool.submit(change_inventory)
         edited, changed = edit_future.result(), inventory_future.result()
     assert edited.status_code == 200
-    assert changed.status_code == (201 if operation == "book" else 200)
+    if operation == "book" and changed.status_code == 409:
+        # The edit acquired the lock first. The old price is no longer valid.
+        assert "Event changed" in changed.json()["detail"]
+        expected_seats = 100
+    else:
+        assert changed.status_code == (201 if operation == "book" else 200)
     with sessions() as session:
         saved = session.get(Event, event_id)
         assert saved.name == "Updated conference"

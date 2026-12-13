@@ -97,6 +97,7 @@ def test_seats_can_be_added_to_past_event(seats_api):
 
 def test_adding_seats_preserves_existing_bookings(seats_api):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     booked = client.post(f"/api/events/{event_id}/book", headers=headers, json={"tickets": 2})
     assert booked.status_code == 201
     response = client.post(f"/api/events/{event_id}/add-seats", headers=headers, json={"seats": 3})
@@ -130,6 +131,7 @@ def test_concurrent_increments_preserve_inventory_and_limit(seats_api, initial, 
 
 def test_concurrent_booking_and_increment_preserve_inventory(seats_api):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         adding = pool.submit(client.post, f"/api/events/{event_id}/add-seats",
                              headers=headers, json={"seats": 3})

@@ -10,14 +10,16 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import (
-    AddSeatsRequest, EventCreate, EventResponse, EventSearch, EventUpdate,
+    AddSeatsRequest, EventCreate, EventDetailResponse, EventResponse, EventSearch, EventUpdate,
 )
 from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
     EventNotFoundError,
+    MissingRevisionError,
     SeatsLimitExceededError,
+    StaleRevisionError,
     create_event,
     delete_event,
     get_event,
@@ -29,6 +31,7 @@ from app.services.event import (
 from app.services.idempotency import IdempotencyConflictError, execute_inventory_change
 
 
+EventRevision = Annotated[str | None, Header(alias="Event-Revision", max_length=64)]
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", max_length=255, pattern=r"^[!-~]+$")
 ]
@@ -83,7 +86,8 @@ def increase_event_seats(
     responses={
         401: {"description": "Missing or invalid authentication token"},
         404: {"description": "Event not found"},
-        409: {"description": "Event started, insufficient seats or conflicting Idempotency-Key"},
+        409: {"description": "Event changed, started, insufficient seats or conflicting Idempotency-Key"},
+        428: {"description": "Event-Revision required"},
         503: {"description": "Authentication is not configured"},
     },
 )
@@ -93,20 +97,28 @@ def book_event(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
     key: IdempotencyKey = None,
+    revision: EventRevision = None,
 ):
     try:
+        request = {"action": "book", "event_id": event_id, **details.model_dump()}
+        if revision is not None:
+            request["revision"] = revision
         return execute_inventory_change(
             session,
             user_id=user.id,
             key=key,
-            request={"action": "book", "event_id": event_id, **details.model_dump()},
-            change=lambda: stage_booking(session, event_id, user.id, details.tickets),
+            request=request,
+            change=lambda: stage_booking(session, event_id, user.id, details.tickets, revision),
             response_model=BookingResponse,
         )
     except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
         ) from None
+    except MissingRevisionError:
+        raise HTTPException(428, "Load the event and send its Event-Revision.") from None
+    except StaleRevisionError:
+        raise HTTPException(409, "Event changed. Review the updated details and price before confirming again.") from None
     except (BookingConflictError, IdempotencyConflictError) as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(error)
@@ -144,7 +156,7 @@ def find_events(
 
 @router.get(
     "/{id}",
-    response_model=EventResponse,
+    response_model=EventDetailResponse,
     dependencies=[Depends(get_current_user)],
     responses={
         401: {"description": "Missing or invalid authentication token"},
@@ -225,6 +237,8 @@ def remove_event(
         403: {"description": "Admin access required"},
         404: {"description": "Event not found"},
         409: {"description": "Event code already exists"},
+        412: {"description": "Event details changed"},
+        428: {"description": "Event-Revision required"},
         503: {"description": "Authentication is not configured"},
     },
 )
@@ -232,9 +246,14 @@ def edit_event(
     event_id: Annotated[int, Path(alias="id", gt=0)],
     details: EventUpdate,
     session: Annotated[Session, Depends(get_db)],
+    revision: EventRevision = None,
 ):
     try:
-        return update_event(session, event_id, details)
+        return update_event(session, event_id, details, revision)
+    except MissingRevisionError:
+        raise HTTPException(428, "Load the event and send its Event-Revision.") from None
+    except StaleRevisionError:
+        raise HTTPException(412, "Event changed. Copy any edits you want to keep before reloading.") from None
     except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."

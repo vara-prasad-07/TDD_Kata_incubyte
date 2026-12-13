@@ -21,6 +21,21 @@ class EventNotFoundError(Exception):
     """The requested event does not exist."""
 
 
+class MissingRevisionError(Exception):
+    """The caller must first read the event details."""
+
+
+class StaleRevisionError(Exception):
+    """The event changed after the caller read it."""
+
+
+def require_revision(event: Event, revision: str | None) -> None:
+    if not revision:
+        raise MissingRevisionError
+    if event.revision != revision:
+        raise StaleRevisionError
+
+
 class EventHasBookingsError(Exception):
     """Booking history prevents deleting this event."""
 
@@ -123,9 +138,10 @@ def _get_event_for_update(session: Session, event_id: int) -> Event:
     return event
 
 
-def update_event(session: Session, event_id: int, details: EventUpdate) -> Event:
+def update_event(session: Session, event_id: int, details: EventUpdate, revision: str | None) -> Event:
     """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
+    require_revision(event, revision)
     for field, value in details.model_dump().items():
         setattr(event, field, value)
     _commit_event_changes(session)

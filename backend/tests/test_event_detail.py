@@ -67,6 +67,7 @@ def test_fetches_exact_event_including_past_and_sold_out(detail_api, is_admin, d
 
     assert response.status_code == 200
     details = response.json()
+    assert len(details.pop("revision")) == 64
     assert datetime.fromisoformat(details.pop("starts_at")) == starts_at
     assert details == {
         "id": event_id, "event_code": "DETAIL", "name": "Python Conference",

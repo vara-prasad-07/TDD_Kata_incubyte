@@ -187,6 +187,7 @@ def test_cancellation_coordinates_with_inventory_writes(cancel_api, path, payloa
     client, sessions, headers, owner_id, event_id, booking_id = cancel_api
     with sessions.begin() as session:
         session.get(User, owner_id).is_admin = True
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         cancelling = pool.submit(client.post, f"/api/bookings/{booking_id}/cancel", headers=headers)
         writing = pool.submit(client.post, path.format(id=event_id), headers=headers, json=payload)

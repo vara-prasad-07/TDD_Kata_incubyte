@@ -33,17 +33,25 @@ export function eventBody(fields, event) {
 export function Editor({ event, onClose }) {
   const nav = useNavigate();
   const { run, error, busy } = useAction();
+  const [stale, setStale] = useState(false);
   function submit(e) {
     e.preventDefault();
+    if (stale) return;
     const fields = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
-      const saved = await api(
-        event ? "/events/" + event.id : "/events",
-        event ? "PUT" : "POST",
-        eventBody(fields, event),
-      );
-      if (event) onClose(true);
-      else nav("/admin/" + saved.id, { replace: true });
+      try {
+        const saved = await api(
+          event ? "/events/" + event.id : "/events",
+          event ? "PUT" : "POST",
+          eventBody(fields, event),
+          { revision: event?.revision },
+        );
+        if (event) onClose(true);
+        else nav("/admin/" + saved.id, { replace: true });
+      } catch (err) {
+        if (err.status === 412) setStale(true);
+        throw err;
+      }
     });
   }
   return (
@@ -113,7 +121,16 @@ export function Editor({ event, onClose }) {
         <div className="sm:col-span-2">
           {error}
           <div className="flex gap-3">
-            <button disabled={busy} className="primary">
+            {stale && (
+              <button
+                type="button"
+                className="outlineBtn"
+                onClick={() => onClose(true)}
+              >
+                Discard draft and reload
+              </button>
+            )}
+            <button disabled={busy || stale} className="primary">
               {event ? "Save changes" : "Create event"}
             </button>
             <button

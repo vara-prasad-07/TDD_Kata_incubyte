@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Booking, BookingStatus, Event, User
-from app.services.event import EventNotFoundError, get_event
+from app.services.event import EventNotFoundError, get_event, require_revision
 
 
 class BookingConflictError(Exception):
@@ -70,7 +70,7 @@ def _commit_booking_changes(session: Session) -> None:
 
 
 def stage_booking(
-    session: Session, event_id: int, user_id: int, tickets: int,
+    session: Session, event_id: int, user_id: int, tickets: int, revision: str | None,
 ) -> Booking:
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
@@ -78,6 +78,7 @@ def stage_booking(
     # Check time and inventory after acquiring the lock, including any lock wait.
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")
+    require_revision(event, revision)
     if tickets > event.seats_available:
         raise BookingConflictError("Not enough seats available.")
     booking = Booking(

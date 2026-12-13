@@ -1,7 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-export async function api(path, method = "GET", data, idempotencyKey) {
+export async function api(
+  path,
+  method = "GET",
+  data,
+  { idempotencyKey, revision } = {},
+) {
   const token = sessionStorage.getItem("irl");
   const headers = {};
+  if (revision) headers["Event-Revision"] = revision;
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (token) headers.Authorization = "Bearer " + token;
   if (data) headers["Content-Type"] = "application/json";
@@ -86,12 +92,15 @@ export function Load({ path, children, fallback }) {
 export function useInventoryPost() {
   // Keep the key across uncertain outcomes while this form is mounted.
   const pending = useRef(new Map());
-  return async (path, data) => {
-    const request = JSON.stringify([path, data]);
+  return async (path, data, revision) => {
+    const request = JSON.stringify([path, data, revision]);
     const key = pending.current.get(request) ?? crypto.randomUUID();
     pending.current.set(request, key);
     try {
-      const result = await api(path, "POST", data, key);
+      const result = await api(path, "POST", data, {
+        idempotencyKey: key,
+        revision,
+      });
       pending.current.delete(request);
       return result;
     } catch (error) {

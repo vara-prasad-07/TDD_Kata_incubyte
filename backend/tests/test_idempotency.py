@@ -20,6 +20,7 @@ def test_simultaneous_retries_apply_once_and_preserve_result(
     seats_api, action, field, status, remaining
 ):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = "same-action"
     path = f"/api/events/{event_id}/{action}"
 
@@ -51,6 +52,7 @@ def test_simultaneous_retries_apply_once_and_preserve_result(
 @pytest.mark.parametrize("action,field", [("book", "tickets"), ("add-seats", "seats")])
 def test_key_rejects_changed_request(seats_api, action, field):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = "one-intent"
     path = f"/api/events/{event_id}/{action}"
     assert client.post(path, headers=headers, json={field: 1}).is_success
@@ -65,6 +67,7 @@ def test_key_rejects_changed_request(seats_api, action, field):
 
 def test_key_is_per_user_and_only_consumed_on_success(seats_api):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = "shared"
     path = f"/api/events/{event_id}/book"
     assert client.post(path, headers=headers, json={"tickets": 6}).status_code == 409
@@ -90,6 +93,7 @@ def test_key_is_per_user_and_only_consumed_on_success(seats_api):
 @pytest.mark.parametrize("key", ["", " ", "x" * 256])
 def test_invalid_key_cannot_create_booking(seats_api, key):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = key
     response = client.post(
         f"/api/events/{event_id}/book", headers=headers, json={"tickets": 1}
@@ -101,6 +105,7 @@ def test_invalid_key_cannot_create_booking(seats_api, key):
 
 def test_rolled_back_booking_can_be_retried(seats_api, monkeypatch):
     client, sessions, headers, _, event_id = seats_api
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = "retry-commit"
     path = f"/api/events/{event_id}/book"
 

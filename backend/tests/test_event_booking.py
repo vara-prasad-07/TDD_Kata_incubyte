@@ -26,7 +26,9 @@ def booking_api(auth_api):
         session.flush()
         user_id, event_id = user.id, event.id
     token = create_access_token(user_id, get_jwt_settings())
-    return client, sessions, {"Authorization": f"Bearer {token}"}, user_id, event_id
+    headers = {"Authorization": f"Bearer {token}"}
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
+    return client, sessions, headers, user_id, event_id
 
 
 @pytest.mark.parametrize("headers", [
@@ -80,6 +82,7 @@ def test_can_book_all_available_seats_including_free_and_large_totals(booking_ap
         event = session.get(Event, event_id)
         event.ticket_price = Decimal(price)
         event.seats_available = seats
+    headers["Event-Revision"] = client.get(f"/api/events/{event_id}", headers=headers).json()["revision"]
     response = client.post(f"/api/events/{event_id}/book", headers=headers, json={"tickets": seats})
     assert response.status_code == 201
     assert response.json()["total_price"] == total

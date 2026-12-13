@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import hashlib
+import json
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -39,3 +41,13 @@ class Event(Base):
     bookings: Mapped[list[Booking]] = relationship(
         back_populates="event", passive_deletes="all"
     )
+
+    @property
+    def revision(self) -> str:
+        """Only changes to the reviewed event details invalidate a draft or quote."""
+        fields = [
+            self.id, self.event_code, self.name, self.venue, self.category,
+            self.starts_at.astimezone(timezone.utc).isoformat(),
+            format(self.ticket_price, ".2f"),
+        ]
+        return hashlib.sha256(json.dumps(fields).encode()).hexdigest()

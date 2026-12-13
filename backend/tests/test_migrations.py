@@ -50,6 +50,7 @@ def test_upgrade_preserves_history_and_supports_maximum_total(legacy_api):
     upgrade(engine, schema)
     with sessions() as session:
         assert session.get(Booking, 1).total_price == Decimal("39.90")
+    headers["Event-Revision"] = client.get("/api/events/2", headers=headers).json()["revision"]
     result = client.post(
         "/api/events/2/book", headers=headers, json={"tickets": 2147483647}
     )
@@ -67,6 +68,7 @@ def test_repeated_upgrade_preserves_replay_results(
     client, sessions, engine, schema, headers = legacy_api
 
     upgrade(engine, schema)
+    headers["Event-Revision"] = client.get("/api/events/1", headers=headers).json()["revision"]
     headers["Idempotency-Key"] = "migration-test"
     path = f"/api/events/1/{action}"
     first = client.post(path, headers=headers, json={field: 2})
