@@ -87,3 +87,18 @@ def test_invalid_search_filters_return_422(search_api, params):
     client, headers = search_api
     response = client.get("/api/events/search", params=params, headers=headers)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("unknown", ["min_prce", "pageSize", "unexpected"])
+def test_unknown_search_filter_is_reported_even_with_valid_filters(search_api, unknown):
+    client, headers = search_api
+    result = client.get(
+        "/api/events/search",
+        params={"category": "conference", "page": 1, unknown: "10"},
+        headers=headers,
+    )
+    assert result.status_code == 422
+    assert any(
+        error["loc"] == ["query", unknown] and error["type"] == "extra_forbidden"
+        for error in result.json()["detail"]
+    )

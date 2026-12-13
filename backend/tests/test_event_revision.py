@@ -15,16 +15,41 @@ def snapshot(client, path, headers):
     return data, {**headers, "Event-Revision": revision}
 
 
-@pytest.mark.parametrize("action", ["book", "edit"])
-def test_unconditional_writes_are_rejected(seats_api, action):
+def test_direct_booking_without_revision_uses_current_price_and_replays(seats_api):
+    client, sessions, headers, _, event_id = seats_api
+    path = f"/api/events/{event_id}/book"
+    first = client.post(path, headers=headers, json={"tickets": 2})
+    assert first.status_code == 201
+    assert first.json()["total_price"] == "39.90"
+    keyed = {**headers, "Idempotency-Key": "direct"}
+    second = client.post(path, headers=keyed, json={"tickets": 1})
+    assert second.status_code == 201
+    assert client.post(path, headers=keyed, json={"tickets": 1}).json() == second.json()
+    with sessions() as session:
+        assert session.get(Event, event_id).seats_available == 2
+
+
+def test_direct_admin_edit_without_revision_preserves_inventory(seats_api):
     client, _, headers, _, event_id = seats_api
     path = f"/api/events/{event_id}"
     details, _ = snapshot(client, path, headers)
+    result = client.put(path, json={**details, "name": "Changed"}, headers=headers)
+    assert result.status_code == 200
+    assert result.json()["name"] == "Changed"
+    assert result.json()["seats_available"] == 5
+
+
+@pytest.mark.parametrize("action", ["book", "edit"])
+def test_blank_revision_is_not_an_unconditional_write(seats_api, action):
+    client, _, headers, _, event_id = seats_api
+    path = f"/api/events/{event_id}"
+    details, _ = snapshot(client, path, headers)
+    headers["Event-Revision"] = ""
     if action == "book":
         result = client.post(path + "/book", json={"tickets": 1}, headers=headers)
     else:
-        result = client.put(path, json={**details, "name": "Changed"}, headers=headers)
-    assert result.status_code == 428
+        result = client.put(path, json=details, headers=headers)
+    assert result.status_code == 422
 
 
 def test_price_change_requires_new_confirmation_and_preserves_replay(seats_api):
