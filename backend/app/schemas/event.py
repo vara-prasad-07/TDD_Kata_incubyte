@@ -63,3 +63,13 @@ class EventResponse(BaseModel):
     starts_at: datetime
     ticket_price: Decimal
     seats_available: int
+
+
+class EventSummaryResponse(BaseModel):
+    event_id: int
+    confirmed_tickets: int
+    cancelled_tickets: int
+    seats_available: int
+    confirmed_booking_value: Decimal = Field(
+        description="Sum of stored confirmed booking totals; payment collection is not tracked."
+    )
