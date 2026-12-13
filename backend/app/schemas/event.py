@@ -41,7 +41,7 @@ class EventList(PageRequest):
 
 
 class EventSearch(EventList):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     status: Literal["all","upcoming","week","sold","available","past"] = "all"
     q: str | None = Field(default=None,max_length=255)

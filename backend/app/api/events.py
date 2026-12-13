@@ -17,7 +17,6 @@ from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
     EventNotFoundError,
-    MissingRevisionError,
     SeatsLimitExceededError,
     StaleRevisionError,
     create_event,
@@ -36,8 +35,10 @@ EventRevision = Annotated[
     str | None,
     Header(
         alias="Event-Revision",
+        min_length=1,
+        pattern=r"^\S+$",
         max_length=64,
-        description="Required for new writes. Use revision from the event detail GET.",
+        description="Optional. Send the revision from the event detail GET to reject stale writes.",
     ),
 ]
 IdempotencyKey = Annotated[
@@ -95,7 +96,6 @@ def increase_event_seats(
         401: {"description": "Missing or invalid authentication token"},
         404: {"description": "Event not found"},
         409: {"description": "Event changed, started, insufficient seats or conflicting Idempotency-Key"},
-        428: {"description": "Event-Revision required"},
         503: {"description": "Authentication is not configured"},
     },
 )
@@ -124,8 +124,6 @@ def book_event(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
         ) from None
-    except MissingRevisionError:
-        raise HTTPException(428, "Load the event and send its Event-Revision.") from None
     except StaleRevisionError:
         raise HTTPException(409, "Event changed. Review the updated details and price before confirming again.") from None
     except (BookingConflictError, IdempotencyConflictError) as error:
@@ -255,7 +253,6 @@ def remove_event(
         404: {"description": "Event not found"},
         409: {"description": "Event code already exists"},
         412: {"description": "Event details changed"},
-        428: {"description": "Event-Revision required"},
         503: {"description": "Authentication is not configured"},
     },
 )
@@ -267,8 +264,6 @@ def edit_event(
 ):
     try:
         return update_event(session, event_id, details, revision)
-    except MissingRevisionError:
-        raise HTTPException(428, "Load the event and send its Event-Revision.") from None
     except StaleRevisionError:
         raise HTTPException(412, "Event changed. Copy any edits you want to keep before reloading.") from None
     except EventNotFoundError:

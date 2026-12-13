@@ -26,10 +26,6 @@ class EventNotFoundError(Exception):
     """The requested event does not exist."""
 
 
-class MissingRevisionError(Exception):
-    """The caller must first read the event details."""
-
-
 class StaleRevisionError(Exception):
     """The event changed after the caller read it."""
 
@@ -43,9 +39,7 @@ class SeatsLimitExceededError(Exception):
 
 
 def require_revision(event: Event, revision: str | None) -> None:
-    if not revision:
-        raise MissingRevisionError
-    if event.revision != revision:
+    if revision is not None and event.revision != revision:
         raise StaleRevisionError
 
 
