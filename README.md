@@ -4,16 +4,42 @@
 
 Customers can search events, book seats and cancel eligible bookings. Administrators can manage events, add seats and review bookings.
 
-Start with the [FastAPI and PostgreSQL setup](backend/README.md), then follow the [React setup and screenshots](frontend/README.md). The [API reference](backend/docs/API.md) covers the business rules.
+## Quick start for judges
+
+Start Docker Desktop or Docker Engine with Docker Compose v2.20 or newer. From the repository root, run one command.
+
+```sh
+docker compose up --build
+```
+
+Keep the terminal open. When the app logs `Application startup complete`, open **[IRL at localhost:8088](http://localhost:8088)**. The first build downloads dependencies and may take several minutes. Docker builds React, starts FastAPI and PostgreSQL 16, runs migrations and loads seven sample events. No local Python, Node.js, database setup or `.env` file is required.
+
+| Demo account | Email | Password |
+| --- | --- | --- |
+| Customer | `customer@example.com` | `Demo1234!` |
+| Administrator | `admin@example.com` | `Demo1234!` |
+
+1. Sign in as the customer, book an available event and cancel it from **My bookings**. Open the profile icon and check **My cancellations**.
+2. Sign out and use the administrator account to create an event, add seats or review bookings.
+3. Explore the [interactive API documentation](http://localhost:8088/docs) or the [API reference](backend/docs/API.md).
+
+This is a local demo with public sample credentials. Only the web port is published, on the loopback interface. If port 8088 is busy, set `IRL_PORT` to another free port before running the command.
+
+- Run `docker compose logs app` to troubleshoot startup.
+- Press **Ctrl+C** to stop. Run `docker compose down` to remove the stopped containers. The next start keeps changes, including changed passwords. Sign in again after restarting the app.
+- Run `docker compose down --volumes` **only to erase the demo database**. The next start restores the original accounts and events.
+
+For development without Docker, follow the [FastAPI and PostgreSQL setup](backend/README.md) and [React setup and screenshots](frontend/README.md).
 
 ## Continuous integration
 
-[GitHub Actions](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml) runs [the CI workflow](.github/workflows/ci.yml) on every push and on pull requests targeting `main`. You can also select **Run workflow** on that page. Each run starts two independent jobs.
+[GitHub Actions](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml) runs [the CI workflow](.github/workflows/ci.yml) on every push and on pull requests targeting `main`. You can also select **Run workflow** on that page. Each run starts three independent jobs.
 
 | Job | Required checks | Minimum coverage |
 | --- | --- | --- |
 | Backend | PostgreSQL 16 migration tests, application tests, Ruff lint | 90% of Python statements in `app` and `main.py` |
 | Frontend | Vitest, ESLint, Prettier and a Vite production build | 75% of lines in frontend source files |
+| Demo | Build and start Docker Compose, check the UI and deep links, sign in with both accounts and find bookable events | Smoke test |
 
 The backend uses Python 3.11. The database and its test-only password last for one job. CI checks that `TEST_DATABASE_URL` is set before running Pytest because the local fixtures skip database tests when it is missing. Ruff formatting reports existing differences without failing the job. The frontend uses Node.js 24 and installs the versions in the npm lockfile.
 

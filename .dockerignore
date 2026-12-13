@@ -1,0 +1,16 @@
+**
+!frontend/package*.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src/**
+!frontend/public/assets/**
+!backend/requirements.txt
+!backend/app/**
+!backend/migrations/*.sql
+!backend/main.py
+!backend/migrate.py
+!backend/sample_events.py
+!backend/demo.py
+**/__pycache__/
+**/*.pyc
+**/.env*
