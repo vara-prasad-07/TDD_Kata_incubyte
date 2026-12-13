@@ -2,6 +2,79 @@
 
 [API index](../API.md) | [Common errors](../API.md#common-errors)
 
+## GET /api/admin/events/{id}/bookings
+
+**Purpose:** View an event's bookings with pagination and optional status filtering.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+for an existing user whose current database role is admin. Demotion takes effect
+on the next request with the same token. Regular users cannot access this listing,
+including when they have booked the event.
+
+**Request:** Positive integer event `id` in the path. No body.
+
+| Query parameter | Meaning / validation |
+| --- | --- |
+| `page` | Page number, default `1`; integer from `1` to `2147483647`. |
+| `page_size` | Maximum items per page, default `20`; integer from `1` to `100`. |
+| `status` | Optional exact value `confirmed` or `cancelled`; omitted returns both statuses. |
+
+```sh
+curl 'http://localhost:8000/api/admin/events/3/bookings?page=1&page_size=20&status=confirmed' \
+  --header 'Authorization: Bearer <admin_access_token>'
+```
+
+**Success - 200 OK:** A page with booking records and minimal customer details:
+
+```json
+{
+  "items": [
+    {
+      "id": 1,
+      "event_id": 3,
+      "tickets": 2,
+      "total_price": "39.90",
+      "booked_at": "2030-05-01T12:00:00Z",
+      "status": "confirmed",
+      "customer": {
+        "id": 7,
+        "email": "guest@example.com"
+      }
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "page_size": 20
+}
+```
+
+**Business rules:**
+
+- Only bookings for the requested event are returned. Past and sold-out events
+  remain accessible. Admins can view bookings across customers for that event.
+- Status filtering applies before counting and pagination. `total` is the number
+  of matching booking records across all pages, not the number of tickets.
+- Results are ordered by `booked_at` descending, then `id` descending for ties.
+- Existing events with no matching bookings return `items: []` and `total: 0`.
+  Pages beyond the results return `items: []` and retain the filtered total.
+- `total_price` is the stored booking total, serialized as a decimal string.
+  Current event price changes do not recalculate it. Timestamps include a timezone.
+- Customer information contains only ID and current email for identification
+  and contact. Passwords, password hashes, account timestamps, and admin roles
+  are excluded. User details are loaded together with the selected booking page.
+- Reading a page does not change bookings or seat inventory. Pagination reflects
+  current data; new bookings or status changes can shift results between requests.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user is not currently an admin: `{"detail": "Admin access required."}` |
+| `404 Not Found` | Event does not exist: `{"detail": "Event not found."}` |
+| `422 Unprocessable Entity` | Invalid/nonpositive event ID, invalid pagination values, or unsupported status. Uses the [common validation error format](../API.md#common-errors). |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## GET /api/bookings/me
 
 **Purpose:** List the authenticated user's booking history.

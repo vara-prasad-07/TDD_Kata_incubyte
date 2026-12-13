@@ -1,5 +1,8 @@
 # Events API
 
+For an admin's paginated event booking list and status filters, see
+[`GET /api/admin/events/{id}/bookings`](bookings.md#get-apiadmineventsidbookings).
+
 [API index](../API.md) ? [Common errors](../API.md#common-errors)
 
 ## GET /api/events

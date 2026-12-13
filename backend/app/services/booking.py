@@ -1,12 +1,12 @@
-"""Owner-scoped booking queries and atomic booking and cancellation transactions."""
+"""Booking queries and atomic booking and cancellation transactions."""
 
 from datetime import datetime, timezone
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload
 
-from app.models import Booking, BookingStatus, Event
-from app.services.event import EventNotFoundError
+from app.models import Booking, BookingStatus, Event, User
+from app.services.event import EventNotFoundError, get_event
 
 
 class BookingConflictError(Exception):
@@ -38,6 +38,27 @@ def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
         .order_by(Booking.booked_at.desc(), Booking.id.desc())
     )
     return list(session.scalars(statement))
+
+
+def get_event_bookings(
+    session: Session, event_id: int, *, page: int, page_size: int,
+    booking_status: BookingStatus | None = None,
+) -> tuple[list[Booking], int]:
+    """Return one page and the filtered count for an existing event."""
+    get_event(session, event_id)
+    conditions = [Booking.event_id == event_id]
+    if booking_status is not None:
+        conditions.append(Booking.status == booking_status)
+    total = session.scalar(select(func.count()).select_from(Booking).where(*conditions))
+    statement = (
+        select(Booking)
+        .where(*conditions)
+        .options(joinedload(Booking.user).load_only(User.id, User.email))
+        .order_by(Booking.booked_at.desc(), Booking.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(session.scalars(statement)), total
 
 
 def _commit_booking_changes(session: Session) -> None:

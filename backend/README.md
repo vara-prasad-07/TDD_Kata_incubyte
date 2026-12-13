@@ -267,6 +267,18 @@ in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
 stored values. `create_all` does not update an existing column. Fresh databases
 created from the current models already have the new precision.
 
+## Admin event bookings
+
+`GET /api/admin/events/{id}/bookings` requires a current admin bearer token and
+returns `items`, filtered `total`, `page`, and `page_size`. Use `page` (default 1),
+`page_size` (default 20, maximum 100), and optional `status=confirmed` or
+`status=cancelled`. Results are newest first, with booking ID as a tie-breaker.
+Each booking includes only the customer's ID and email alongside booking fields.
+Past and sold-out events are supported; missing events return `404`, while an
+existing event with no matches returns an empty page. Regular users receive `403`.
+See the [admin event bookings reference](docs/api/bookings.md#get-apiadmineventsidbookings)
+for the response, validation, customer fields, and errors.
+
 ## Own booking history
 
 `GET /api/bookings/me` requires a bearer token and returns only the signed-in
@@ -447,3 +459,12 @@ no-store headers, and registration/login integration. Current-account, login,
 and registration tests passed together, preserving the registration response's
 creation timestamp while keeping it out of the current-account response.
 After refactoring, the full PostgreSQL suite passed: **340 tests**.
+For admin event bookings, Codex followed red-green-refactor in separate commits:
+28 failing HTTP cases, a paginated admin-only endpoint, then extraction of the
+filtered query into the booking service and API documentation. Tests cover live
+admin permissions, customer ID/email-only responses, cross-event isolation,
+stored totals, past/sold-out events, timestamp ties, multiple pages, filtered
+counts, empty and out-of-range pages, missing events, and invalid parameters.
+The query limits bookings in PostgreSQL and loads customer IDs/emails with the
+page, avoiding a separate customer query for every booking.
+After refactoring, the full PostgreSQL suite passed: **368 tests**.

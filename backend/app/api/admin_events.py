@@ -3,13 +3,14 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin
 from app.db.session import get_db
-from app.models import Booking, BookingStatus, Event, User
+from app.models import BookingStatus
 from app.schemas.booking import EventBookingsPage
+from app.services.booking import get_event_bookings
+from app.services.event import EventNotFoundError
 
 
 router = APIRouter(prefix="/api/admin/events", tags=["admin events"])
@@ -33,23 +34,15 @@ def list_event_bookings(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     booking_status: Annotated[BookingStatus | None, Query(alias="status")] = None,
 ):
-    if session.get(Event, event_id) is None:
+    try:
+        items, total = get_event_bookings(
+            session, event_id, page=page, page_size=page_size, booking_status=booking_status,
+        )
+    except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
-        )
-    conditions = [Booking.event_id == event_id]
-    if booking_status is not None:
-        conditions.append(Booking.status == booking_status)
-    total = session.scalar(select(func.count()).select_from(Booking).where(*conditions))
-    statement = (
-        select(Booking)
-        .where(*conditions)
-        .options(joinedload(Booking.user).load_only(User.id, User.email))
-        .order_by(Booking.booked_at.desc(), Booking.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )
+        ) from None
     return {
-        "items": list(session.scalars(statement)),
+        "items": items,
         "total": total, "page": page, "page_size": page_size,
     }
