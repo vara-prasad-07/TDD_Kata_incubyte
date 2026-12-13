@@ -54,6 +54,65 @@ creation response. For example:
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## GET /api/bookings/{id}
+
+**Purpose:** Fetch one booking confirmation with event details.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+for the booking owner. Ownership is checked against the database on every request.
+Admins may view their own confirmations but cannot view another user's booking.
+
+**Request:** Positive integer booking `id` in the path. No body or supported query
+parameters. A supplied `user_id` cannot override the authenticated user.
+
+```sh
+curl 'http://localhost:8000/api/bookings/1' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 200 OK:** One booking object with a nested `event` object:
+
+```json
+{
+  "id": 1,
+  "user_id": 7,
+  "event_id": 3,
+  "tickets": 2,
+  "total_price": "39.90",
+  "booked_at": "2030-05-01T12:00:00Z",
+  "status": "confirmed",
+  "event": {
+    "id": 3,
+    "event_code": "CONF-001",
+    "name": "Python Conference",
+    "venue": "City Hall",
+    "category": "conference",
+    "starts_at": "2030-06-01T18:00:00+05:30",
+    "ticket_price": "25.00",
+    "seats_available": 0
+  }
+}
+```
+
+**Business rules:**
+
+- Includes confirmed and cancelled bookings, including past and sold-out events.
+- `total_price` is the stored booking total. The nested event contains current
+  event details; later event changes do not recalculate the booking total.
+- Monetary values are decimal strings; timestamps include a timezone.
+- Fetching a confirmation does not change the booking or available seats.
+- No booking or event details are returned to a user who does not own the booking.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user does not own the booking: `{"detail": "Only the booking owner can view this booking."}` |
+| `404 Not Found` | Booking does not exist: `{"detail": "Booking not found."}` |
+| `422 Unprocessable Entity` | Noninteger, zero, or negative booking ID. Uses the [common validation error format](../API.md#common-errors). |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## POST /api/bookings/{id}/cancel
 
 **Purpose:** Cancel a confirmed booking before its event starts and restore

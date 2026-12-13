@@ -20,6 +20,7 @@ authentication requirements, responses, and business rules.
 | [Event booking](api/bookings.md#post-apieventsidbook) | `POST /api/events/{id}/book` | Authenticated bearer token |
 | [Add event seats](api/events.md#post-apieventsidadd-seats) | `POST /api/events/{id}/add-seats` | Admin bearer token |
 | [Own bookings](api/bookings.md#get-apibookingsme) | `GET /api/bookings/me` | Authenticated bearer token |
+| [Booking confirmation](api/bookings.md#get-apibookingsid) | `GET /api/bookings/{id}` | Booking owner bearer token |
 | [Cancel booking](api/bookings.md#post-apibookingsidcancel) | `POST /api/bookings/{id}/cancel` | Booking owner bearer token |
 
 Add future endpoints to their feature file and this index.

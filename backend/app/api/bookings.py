@@ -1,4 +1,4 @@
-"""Authenticated booking history and owner-only cancellation."""
+"""Authenticated booking history, owner-only confirmations and cancellation."""
 
 from typing import Annotated
 
@@ -7,13 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
 from app.db.session import get_db
-from app.models import Booking, User
+from app.models import User
 from app.schemas.booking import BookingDetailResponse, BookingResponse
 from app.services.booking import (
     BookingConflictError,
     BookingNotFoundError,
     BookingOwnershipError,
     cancel_booking,
+    get_owned_booking,
     get_user_bookings,
 )
 
@@ -51,17 +52,17 @@ def booking_detail(
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    booking = session.get(Booking, booking_id)
-    if booking is None:
+    try:
+        return get_owned_booking(session, booking_id, user.id)
+    except BookingNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found."
-        )
-    if booking.user_id != user.id:
+        ) from None
+    except BookingOwnershipError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the booking owner can view this booking.",
-        )
-    return booking
+        ) from None
 
 
 @router.post(

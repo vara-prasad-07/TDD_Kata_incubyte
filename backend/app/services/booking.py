@@ -1,4 +1,4 @@
-"""User booking history and atomic booking and cancellation transactions."""
+"""Owner-scoped booking queries and atomic booking and cancellation transactions."""
 
 from datetime import datetime, timezone
 
@@ -18,7 +18,17 @@ class BookingNotFoundError(Exception):
 
 
 class BookingOwnershipError(Exception):
-    """Only the booking owner may cancel it."""
+    """The requested booking belongs to another user."""
+
+
+def get_owned_booking(session: Session, booking_id: int, user_id: int) -> Booking:
+    """Read current ownership from the database for each request."""
+    booking = session.get(Booking, booking_id)
+    if booking is None:
+        raise BookingNotFoundError
+    if booking.user_id != user_id:
+        raise BookingOwnershipError
+    return booking
 
 
 def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
@@ -60,11 +70,7 @@ def create_booking(
 
 
 def cancel_booking(session: Session, booking_id: int, user_id: int) -> Booking:
-    booking = session.get(Booking, booking_id)
-    if booking is None:
-        raise BookingNotFoundError
-    if booking.user_id != user_id:
-        raise BookingOwnershipError
+    booking = get_owned_booking(session, booking_id, user_id)
 
     # Inventory writers lock the event first. Reload booking state after waiting
     # so simultaneous cancellations cannot both return its tickets.

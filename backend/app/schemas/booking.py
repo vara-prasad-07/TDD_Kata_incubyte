@@ -1,4 +1,4 @@
-"""Booking input and persisted booking response."""
+"""Booking input, persisted booking responses, and confirmation event details."""
 
 from datetime import datetime
 from decimal import Decimal

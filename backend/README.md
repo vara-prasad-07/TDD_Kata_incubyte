@@ -265,6 +265,16 @@ Admins also see only their own bookings. Supplying `user_id` cannot select
 another user's history. See [own bookings documentation](docs/api/bookings.md#get-apibookingsme)
 for the response and authentication errors.
 
+## Booking confirmation
+
+`GET /api/bookings/{id}` returns a booking with nested current event details for
+its authenticated owner. Ownership is checked on every request; other users,
+including admins, receive `403`. Missing bookings return `404`. Confirmed and
+cancelled bookings remain accessible for past and sold-out events, and the stored
+booking total is preserved independently of the current event price.
+See the [booking confirmation reference](docs/api/bookings.md#get-apibookingsid)
+for the response and errors.
+
 ## Booking cancellation
 
 `POST /api/bookings/{id}/cancel` requires the booking owner's bearer token and
@@ -406,3 +416,13 @@ authentication and deleted users, missing events, and invalid IDs. The detail,
 search, and upcoming-event tests passed together, checking that the new dynamic
 route preserves the existing search endpoint.
 After refactoring, the full PostgreSQL suite passed: **309 tests**.
+For booking confirmations, Codex followed red-green-refactor in separate commits:
+19 failing HTTP cases, an owner-only endpoint with nested event details, then a
+shared ownership lookup for confirmation and cancellation plus API documentation.
+Tests cover current event details and stored totals, confirmed/cancelled bookings,
+past and sold-out events, regular/admin ownership, authentication, deleted users,
+invalid/missing IDs, and attempted user-ID overrides. A repeated-request test
+changes ownership in the database and checks that the same token loses access
+while the current owner gains it. Confirmation and own-history tests also run
+together to verify that `/api/bookings/me` remains accessible.
+After refactoring, the full PostgreSQL suite passed: **328 tests**.
