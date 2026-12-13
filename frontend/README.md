@@ -21,7 +21,9 @@ npm ci
 npm run dev
 ```
 
-Open [IRL](http://localhost:5173). Vite forwards /api to http://127.0.0.1:8000 by default. Set the IRL_API environment variable before starting Vite to change the target. For deployment run `npm run build`, serve dist over HTTPS, forward /api to FastAPI and fall back to index.html for client routes.
+Open [IRL](http://localhost:5173). Vite forwards /api to http://127.0.0.1:8000 by default. Vite reads `IRL_API` from `.env.development` for `npm run dev` and `.env.production` for `npm run build` and `npm run preview`. Set an origin without `/api` in your shell or Netlify to override it. Restart Vite or rebuild after changes.
+
+Netlify builds from `frontend` with `npm run build` and publishes `dist`. The generated `_redirects` proxies `/api/*` to Vercel before serving `index.html` for React routes. Preview uses the live API by default. Keep database and JWT credentials on the backend only.
 
 ## Roles and navigation
 

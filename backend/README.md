@@ -28,8 +28,10 @@ CREATE DATABASE tickets_test;
 
 The configured user needs access to `tickets` and permission to create schemas
 in `tickets_test`. Importing the application does not create databases or open
-connections. An optional `DATABASE_URL` overrides the separate connection fields;
-existing environment variables take precedence over `.env`. URL passwords must
+connections. With `APP_ENV=local`, only the separate PG fields are used. Set
+`APP_ENV=production` on Vercel to require `DATABASE_URL`. The default
+`APP_ENV=auto` prefers `DATABASE_URL` and otherwise uses the PG fields.
+Existing environment variables take precedence over `.env`. URL passwords must
 be percent-encoded when they contain reserved characters. Both `postgresql://`
 and `postgresql+psycopg://` select the psycopg 3 driver. Other databases are rejected.
 

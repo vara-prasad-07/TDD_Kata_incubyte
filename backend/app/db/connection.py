@@ -11,15 +11,29 @@ from sqlalchemy.engine import make_url
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BACKEND_DIR / ".env", override=False)
 
+
 # URL.create safely handles passwords containing characters such as @ and /.
-DATABASE_URL = os.getenv("DATABASE_URL") or URL.create(
-    "postgresql+psycopg",
-    username=os.getenv("PGUSER", "postgres"),
-    password=os.getenv("PGPASSWORD"),
-    host=os.getenv("PGHOST", "localhost"),
-    port=int(os.getenv("PGPORT", "5432")),
-    database=os.getenv("PGDATABASE", "tickets"),
-)
+def database_url() -> str | URL:
+    # Keep URL-first behavior for existing deployments and Docker.
+    mode = os.getenv("APP_ENV", "auto").strip().lower()
+    if mode not in {"local", "production", "auto"}:
+        raise ValueError("APP_ENV must be local, production or auto")
+    url = os.getenv("DATABASE_URL")
+    if mode == "production" and not url:
+        raise ValueError("Production requires DATABASE_URL")
+    if mode != "local" and url:
+        return url
+    return URL.create(
+        "postgresql+psycopg",
+        username=os.getenv("PGUSER", "postgres"),
+        password=os.getenv("PGPASSWORD"),
+        host=os.getenv("PGHOST", "localhost"),
+        port=int(os.getenv("PGPORT", "5432")),
+        database=os.getenv("PGDATABASE", "tickets"),
+    )
+
+
+DATABASE_URL = database_url()
 
 
 def create_db_engine(database_url: str | URL) -> Engine:

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.db import Base
-from app.db.connection import create_db_engine
+from app.db.connection import create_db_engine, database_url
 from app.db import session as db_session
 
 
@@ -49,6 +49,24 @@ def database(monkeypatch):
                 connection.execute(DropSchema(schema, cascade=True))
     finally:
         engine.dispose()
+
+
+def test_database_mode_switch(monkeypatch):
+    url = "postgresql://example.org/production"
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("PGHOST", "localhost")
+    monkeypatch.delenv("APP_ENV", raising=False)
+    assert database_url() == url
+    monkeypatch.setenv("APP_ENV", "local")
+    assert database_url().host == "localhost"
+    monkeypatch.setenv("APP_ENV", "production")
+    assert database_url() == url
+    monkeypatch.delenv("DATABASE_URL")
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        database_url()
+    monkeypatch.setenv("APP_ENV", "typo")
+    with pytest.raises(ValueError, match="APP_ENV"):
+        database_url()
 
 
 def test_engine_uses_psycopg_for_plain_postgresql_url():
