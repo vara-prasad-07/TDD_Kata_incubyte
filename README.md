@@ -6,7 +6,15 @@
 
 IRL lets customers find events by city, name, venue, category, date and price. Customers can book multiple seats, view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
 
-[Docker demo](#quick-start-for-judges) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Screenshots](#screenshots) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
+[Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
+
+## Screenshots
+
+| Explore events | Admin dashboard |
+| --- | --- |
+| ![Customer event catalogue](frontend/screens/explore.png) | ![Administrator dashboard](frontend/screens/dashboard.png) |
+
+[Ticket selection](frontend/screens/event.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
 
 ## Tech stack
 
@@ -38,7 +46,35 @@ The green blocks run inside one FastAPI application. [Routes](backend/app/api/) 
 
 [SQLAlchemy models](backend/app/models/) · [Database migrations](backend/migrations/)
 
-**Edit the diagrams** by dragging either local file from [docs/diagrams](docs/diagrams/) into [diagrams.net](https://app.diagrams.net/). Move the blocks on the canvas and save as SVG with **Include a copy of my diagram** enabled to keep the README preview editable.
+## CI/CD architecture
+
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs three jobs in parallel. **Production deployment is opt-in.** A green CI run can finish without publishing anything. Check the [workflow history](https://github.com/vara-prasad-07/TDD_Kata_incubyte/actions/workflows/ci.yml) for the result of the `deploy` job.
+
+![GitHub Actions runs backend, frontend and Docker checks. Eligible main releases verify migration approval, deploy and check Vercel, then publish and check Netlify.](docs/diagrams/pipeline.drawio.svg)
+
+| Stage | What must pass |
+| --- | --- |
+| Backend | PostgreSQL 16 migration tests, pytest with at least 90% statement coverage and Ruff lint. Formatting is advisory. |
+| Frontend | Vitest with at least 75% line, statement, branch and function coverage, ESLint, Prettier and a Vite production build. |
+| Docker demo | [Smoke tests](.github/demo_smoke.py) check the built UI, deep links, readiness, both demo roles and available events. |
+| Release | A push or manual run on the latest `main` commit must pass all three jobs. The workflow checks migration approval, required secrets and the frontend API destination. |
+| Vercel | Deploy the backend from the tested commit. Check `/health` and [`/api/ready`](backend/docs/api/health.md#get-apiready) for JWT configuration, database access, mapped columns and the expected commit. |
+| Netlify | Publish the saved frontend build without rebuilding. [Production checks](.github/production_smoke.py) compare the live JavaScript with the CI artifact and verify the API release through Netlify's proxy. |
+
+### Enable production deployment
+
+1. Configure Vercel with **Root Directory** set to `backend` and the [production environment variables](#environment-variables). Keep the database URL and JWT signing key in Vercel. Use the existing Netlify site and Vercel project linked at the top of this README.
+2. Disable independent Git production deployments on **both** hosts so a push cannot bypass CI. Restrict the GitHub `production` environment to `main`.
+3. Add five **environment secrets** under `production`. Vercel needs `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Netlify needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`.
+4. Approve the production schema as described below. Then set the GitHub Actions **repository variable** `CD_ENABLED` to `true`. Run **Actions → CI → Run workflow** on `main` for the first release. Later pushes to `main` deploy automatically after checks pass.
+
+### Approve migrations and recover a release
+
+**Migration approval is manual.** On first setup and whenever [the migrations directory](backend/migrations/) changes, review the SQL for compatibility with the running API. Back up the database and follow the [upgrade procedure](backend/README.md#upgrade-an-existing-database) against production. After verification, run `git rev-parse HEAD:backend/migrations` on the reviewed commit and save the output as the `production` environment variable `APPROVED_MIGRATIONS` in GitHub. This records operator approval. CI runs migrations only on disposable databases. An absent or mismatched value blocks publication.
+
+**If a check fails**, subsequent steps stop. A failed API check leaves the previous frontend live. A failed post-deployment check can leave the new version serving traffic. To recover, set `CD_ENABLED` to `false`, restore the last compatible Netlify deploy if the UI changed, then roll back Vercel if needed. Verify the site, sign in and load events. Review database changes separately before re-enabling releases. Application rollback does not reverse SQL migrations.
+
+**Edit the diagrams** by dragging any local SVG from [docs/diagrams](docs/diagrams/) into [diagrams.net](https://app.diagrams.net/). Move the blocks on the canvas and save as SVG with **Include a copy of my diagram** enabled.
 
 ## Quick start for judges
 
@@ -144,21 +180,13 @@ If `APP_ENV` is omitted, `auto` prefers `DATABASE_URL` and falls back to the loc
 
 [Backend setup and Vercel settings](backend/README.md) · [Frontend setup and Netlify settings](frontend/README.md) · [Auth](backend/docs/api/auth.md) · [Events](backend/docs/api/events.md) · [Bookings](backend/docs/api/bookings.md)
 
-## Screenshots
-
-| Explore events | Admin dashboard |
-| --- | --- |
-| ![Customer event catalogue](frontend/screens/explore.png) | ![Administrator dashboard](frontend/screens/dashboard.png) |
-
-[Ticket selection](frontend/screens/event.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
-
 ## Test report
 
-Local run on 13 December 2026 with a separate PostgreSQL test database.
+Local run on 14 December 2026 with a separate PostgreSQL test database.
 
 | Suite | Result | Coverage |
 | --- | --- | --- |
-| Backend · pytest | 443 passed | 99.00% of statements |
+| Backend · pytest | 446 passed | 99.12% of statements |
 | Frontend · Vitest | 54 passed | 89.33% of lines |
 
 To reproduce the results, stop the development servers and use the two terminals from the manual setup. Database integration tests skip when `TEST_DATABASE_URL` is missing. The test user needs permission to create schemas in `tickets_test`.

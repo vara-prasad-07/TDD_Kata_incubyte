@@ -20,6 +20,7 @@ def fetch(path, token=None, payload=None):
 
 
 index = fetch("/")
+assert json.loads(fetch("/api/ready"))["status"] == "ready"
 assert fetch("/admin/profile") == index
 script = re.search(rb'src="(/assets/[^"]+\.js)"', index)
 assert script and b"<html" not in fetch(script[1].decode())[:100]

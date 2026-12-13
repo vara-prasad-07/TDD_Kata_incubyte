@@ -9,6 +9,7 @@ authentication requirements, responses, and business rules.
 | Feature | Endpoint | Access |
 | --- | --- | --- |
 | [Health](api/health.md) | `GET /health` | Public |
+| [Readiness](api/health.md#get-apiready) | `GET /api/ready` | Public |
 | [Authentication](api/auth.md#post-apiauthregister) | `POST /api/auth/register` | Public |
 | [Authentication](api/auth.md#post-apiauthlogin) | `POST /api/auth/login` | Public |
 | [Current account](api/auth.md#get-apiauthme) | `GET /api/auth/me` | Authenticated bearer token |

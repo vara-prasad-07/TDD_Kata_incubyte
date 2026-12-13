@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never interrupt a production rollout between the API and web deployments.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
@@ -92,6 +93,13 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: web-dist
+          path: frontend/dist/
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: frontend-reports
@@ -109,3 +117,69 @@ jobs:
         run: python3 .github/demo_smoke.py
       - if: failure()
         run: docker compose logs
+
+  deploy:
+    needs: [backend, frontend, demo]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.CD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://incubyteassessmentkata.netlify.app/
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require the current main commit and approved migrations
+        env:
+          APPROVED_MIGRATIONS: ${{ vars.APPROVED_MIGRATIONS }}
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || {
+            echo "::error::A newer commit is on main. Release the latest commit instead."
+            exit 1
+          }
+          tree=$(git rev-parse HEAD:backend/migrations)
+          if [[ "$tree" != "$APPROVED_MIGRATIONS" ]]; then
+            echo "::error::Review and apply migrations before approving tree $tree. See README."
+            exit 1
+          fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: ${{ runner.temp }}/web
+      - name: Check both deployment targets before publishing
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          : "${VERCEL_TOKEN:?}" "${VERCEL_ORG_ID:?}" "${VERCEL_PROJECT_ID:?}"
+          : "${NETLIFY_AUTH_TOKEN:?}" "${NETLIFY_SITE_ID:?}"
+          test -s "$RUNNER_TEMP/web/index.html"
+          grep -Fq 'https://incubyte-backend-seven.vercel.app/api/:splat' "$RUNNER_TEMP/web/_redirects"
+          mkdir "$RUNNER_TEMP/api"
+          git archive HEAD backend | tar -x -C "$RUNNER_TEMP/api"
+      - name: Publish FastAPI to Vercel
+        working-directory: ${{ runner.temp }}/api
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@69.1.0 deploy --prod --yes --token "$VERCEL_TOKEN" --env "IRL_RELEASE=$GITHUB_SHA"
+      - name: Verify API release, JWT configuration and PostgreSQL
+        run: python3 .github/production_smoke.py api
+      - name: Publish the CI build to Netlify
+        working-directory: ${{ runner.temp }}
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: npx --yes netlify-cli@27.29.0 deploy --prod --no-build --dir web --site "$NETLIFY_SITE_ID" --message "$GITHUB_SHA"
+      - name: Verify the live site, JavaScript and API proxy
+        run: python3 .github/production_smoke.py web
