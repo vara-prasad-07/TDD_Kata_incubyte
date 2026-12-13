@@ -14,14 +14,16 @@ from app.services.event import EventHasBookingsError, delete_event
 
 
 @pytest.mark.parametrize("violation", [ForeignKeyViolation, RestrictViolation])
-@pytest.mark.parametrize("constraint", ["bookings_event_id_fkey", "other_fkey"])
-def test_delete_translates_only_booking_constraint_errors(violation, constraint):
+@pytest.mark.parametrize(
+    "constraint, expected",
+    [("bookings_event_id_fkey", EventHasBookingsError), ("other_fkey", IntegrityError)],
+)
+def test_delete_translates_only_booking_constraint_errors(violation, constraint, expected):
     session = Mock()
     cause = Mock(spec=violation)
     cause.diag.constraint_name = constraint
     session.commit.side_effect = IntegrityError("DELETE", {}, cause)
 
-    expected = EventHasBookingsError if constraint == "bookings_event_id_fkey" else IntegrityError
     with pytest.raises(expected):
         delete_event(session, 1)
     session.rollback.assert_called_once()
