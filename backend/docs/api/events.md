@@ -82,6 +82,19 @@ Missing credentials return 401 and regular accounts receive 403.
 
 Authenticated users receive the sorted, distinct category names of upcoming
 events. This keeps filter choices independent of the visible page.
+Use `?include_past=true` to include categories from past events in the editor.
+A new category becomes available when an event using it is saved.
+
+## Event photos
+
+POST and PUT accept an optional `image` field containing a base64 data URL
+for a static JPEG, PNG or WebP up to 3 MiB and 16 megapixels. The API stores a
+resized WebP (maximum 1600 pixels per side). On PUT, omit the field to keep
+the current photo, send a new data URL to replace it, or send `null` to remove it.
+
+Event responses include `image_url` only when a photo exists. Anyone with
+the link can fetch it using `GET /api/events/{id}/image/{key}` without a token.
+A replaced or deleted link returns `404`. Upload only photos suitable for public viewing.
 
 ## GET /api/events
 
@@ -214,7 +227,7 @@ curl 'http://localhost:8000/api/events/1' \
 
 Save the `revision` from this response alongside the displayed details. Send it
 unchanged in the optional `Event-Revision` header to guard a booking or PUT. It covers
-the event ID and all six editable fields. Inventory changes alone preserve it.
+the event ID, all six required details and the optional photo key. Inventory changes alone preserve it.
 
 **Business rules:** Lookup uses the event ID. Past, started, and sold-out events
 are included. Prices are decimal strings and start times include a timezone.
@@ -296,7 +309,7 @@ The server generates `id`. Prices are returned as decimal strings.
 - Duplicate codes are rejected even under concurrent requests; existing events remain unchanged.
 - Free events and zero available seats are allowed. Negative prices/seats are rejected.
 - Extra fields, including client-supplied `id`, are rejected. Invalid requests create no event.
-- Creation does not enforce a future start time. The assessment's prohibition on booking past events belongs to the booking API.
+- Start time must be in the future. The API returns `422` for an elapsed start.
 
 ## POST /api/events/{id}/add-seats
 
@@ -447,12 +460,11 @@ be written through this endpoint.
   Saving the event's name without a seat field preserves 8 seats. Sending the
   stale `seats_available: 10` returns `422`, preserving both inventory and details.
 - Free events and edits to sold-out events are allowed.
-- Past start times are allowed, consistent with creation. Booking restrictions
-  belong to the booking API.
+- The submitted start must be in the future, including when editing an older event.
 - Client-supplied `id`, `is_admin`, and other extra body fields are rejected.
 
 **Client migration:** PUT previously accepted a full creation body including
-`seats_available`. Clients must now send only the six detail fields above.
+`seats_available`. Clients must send the six detail fields above and may include a photo.
 Keep initial seats in POST creation requests. Use `POST /api/events/{id}/add-seats`
 with a positive increment to intentionally add inventory; do not copy the whole
 GET response into PUT. This change requires no database migration.

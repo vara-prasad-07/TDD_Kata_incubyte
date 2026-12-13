@@ -21,7 +21,7 @@ import {
   Star,
 } from "lucide-react";
 import { Load, api, useAction, useInventoryPost } from "./api";
-import { money, when, closed, photo, total, searchParams } from "./events";
+import { money, when, closed, poster, total, searchParams } from "./events";
 
 export function Meta({ event }) {
   return (
@@ -109,15 +109,18 @@ function Feature({ events }) {
         }
       }}
     >
-      {events.map((event, i) => (
-        <img
-          key={event.id}
-          className={i === active ? "showSlide" : ""}
-          src={photo(event)}
-          alt=""
-          draggable={false}
-        />
-      ))}
+      {events.map(
+        (event, i) =>
+          event.image_url && (
+            <img
+              key={event.id}
+              className={i === active ? "showSlide" : ""}
+              src={event.image_url}
+              alt=""
+              draggable={false}
+            />
+          ),
+      )}
       <div className="featureInfo">
         <div
           className="slideStack"
@@ -169,9 +172,11 @@ function Card({ event }) {
   const status = closed(event);
   return (
     <article className="panel card">
-      <Link aria-label={event.name} to={to}>
-        <img loading="lazy" src={photo(event)} alt="" />
-      </Link>
+      {event.image_url && (
+        <Link aria-label={event.name} to={to}>
+          <img loading="lazy" src={event.image_url} alt="" />
+        </Link>
+      )}
       <div className="cardBody">
         <div className="spread text-xs">
           <b className="badge">{event.category}</b>
@@ -359,7 +364,7 @@ function Catalog({ categories }) {
         <div className="chips">
           {filtered && (
             <button type="button" onClick={() => set({})}>
-              Clear all �
+              Clear all ï¿½
             </button>
           )}
           {["", ...categories].map((c) => (
@@ -455,10 +460,10 @@ function Order({ initial, userId }) {
       <div
         className="eventPoster"
         style={{
-          backgroundImage:
-            "linear-gradient(0deg,#100c29fa, #150f37a6 45%, #160e321c 87%),url(" +
-            photo(event) +
-            ")",
+          backgroundImage: poster(
+            event,
+            "linear-gradient(0deg,#100c29fa, #150f37a6 45%, #160e321c 87%)",
+          ),
         }}
       >
         <span className="eyebrow">{event.category}</span>
@@ -542,7 +547,7 @@ function Order({ initial, userId }) {
                 )}
               </div>
               <strong>
-                {valid ? money(total(event.ticket_price, tickets)) : "�"}
+                {valid ? money(total(event.ticket_price, tickets)) : "ï¿½"}
               </strong>
             </div>
           </>
@@ -557,7 +562,7 @@ function Order({ initial, userId }) {
           className="primary"
           disabled={busy || !!closed(event) || !valid}
         >
-          {closed(event) || (busy ? "Booking�" : "Confirm booking")}
+          {closed(event) || (busy ? "Bookingï¿½" : "Confirm booking")}
         </button>
         <p className="eventCode">Event code &middot; {event.event_code}</p>
       </form>

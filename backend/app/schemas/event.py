@@ -1,12 +1,14 @@
 """Event inputs, shared event responses, and admin summary output."""
 
-from datetime import datetime
+from datetime import datetime, timezone
+
+from app.schemas.image import event_image
 from decimal import Decimal
 from typing import Literal
 
 from app.schemas.page import Page, PageRequest
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class EventDetails(BaseModel):
@@ -20,6 +22,18 @@ class EventDetails(BaseModel):
     ticket_price: Decimal = Field(
         ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
+
+
+    image: bytes | None = None
+
+    _validate_image = field_validator("image", mode="before", json_schema_input_type=str | None)(event_image)
+
+    @field_validator("starts_at")
+    @classmethod
+    def future_start(cls, value: datetime) -> datetime:
+        if value <= datetime.now(timezone.utc):
+            raise ValueError("Start date and time must be in the future.")
+        return value
 
 
 class EventCreate(EventDetails):
@@ -79,6 +93,7 @@ class EventResponse(BaseModel):
     starts_at: datetime
     ticket_price: Decimal
     seats_available: int
+    image_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class EventDetailResponse(EventResponse):

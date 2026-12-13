@@ -159,12 +159,13 @@ def test_ui(auth_api):
                 name="New test",
                 venue="Park",
                 category="Sports",
-                starts_at="2030-01-01T12:30",
+                start_date="2030-01-01",
                 ticket_price="14",
                 seats_available="42",
-                event_code="Temp",
             ).items():
                 fill(n, v)
+            p.locator('[name="hour"]').select_option("12")
+            p.locator('[name="minute"]').select_option("30")
             click("Create event")
             fill("seats", "3")
             click("Add seats")

@@ -1,9 +1,10 @@
+import { EventFields, eventBody } from "./EventFields";
 import { Pager } from "./Pager";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api, Load, useAction, useInventoryPost } from "./api";
-import { money, photo, when } from "./events";
+import { money, when } from "./events";
 import { Meta } from "./Explore";
 import { Confirm } from "./Bookings";
 
@@ -15,36 +16,28 @@ function Back() {
     </Link>
   );
 }
-function localTime(value) {
-  const d = new Date(value);
-  return new Date(+d - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 19);
-}
-export function eventBody(fields, event) {
-  const body = {
-    ...fields,
-    starts_at: new Date(fields.starts_at).toISOString(),
-  };
-  if (event && localTime(event.starts_at) === localTime(body.starts_at))
-    body.starts_at = event.starts_at;
-  if (!event) body.seats_available = Number(fields.seats_available);
-  return body;
-}
 export function Editor({ event, onClose }) {
   const nav = useNavigate();
   const { run, error, busy } = useAction();
   const [stale, setStale] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [picture, setPicture] = useState({});
   function submit(e) {
     e.preventDefault();
     if (stale) return;
-    const fields = Object.fromEntries(new FormData(e.currentTarget));
+    const form = e.currentTarget;
+    const { body, issues } = eventBody(form, event);
+    setErrors(issues);
+    if (Object.keys(issues).length) {
+      form.elements.namedItem(Object.keys(issues)[0])?.focus();
+      return;
+    }
     run(async () => {
       try {
         const saved = await api(
           event ? "/events/" + event.id : "/events",
           event ? "PUT" : "POST",
-          eventBody(fields, event),
+          { ...body, image: picture.data },
           { revision: event?.revision },
         );
         if (event) onClose(true);
@@ -66,62 +59,22 @@ export function Editor({ event, onClose }) {
       </p>
       <form
         className="panel editor grid sm:grid-cols-2 gap-5"
+        noValidate
+        onChange={(e) => {
+          const name = e.target.name;
+          if (errors[name]) setErrors({ ...errors, [name]: undefined });
+        }}
         onSubmit={submit}
       >
-        {Object.entries({
-          name: ["Event name", 200],
-          event_code: ["Event code", 50],
-          venue: ["Venue", 255],
-          category: ["Category", 50],
-        }).map(([key, [label, length]]) => (
-          <label key={key}>
-            {label}
-            <input
-              required
-              pattern=".*\S.*"
-              maxLength={length}
-              name={key}
-              defaultValue={event?.[key]}
-            />
-          </label>
-        ))}
-        <label>
-          Start (local time)
-          <input
-            required
-            type="datetime-local"
-            name="starts_at"
-            step="1"
-            defaultValue={event ? localTime(event.starts_at) : ""}
-          />
-        </label>
-        <label>
-          Ticket price ($)
-          <input
-            required
-            min="0"
-            max="9999999999.99"
-            step="0.01"
-            type="number"
-            name="ticket_price"
-            defaultValue={event?.ticket_price}
-          />
-        </label>
-        {!event && (
-          <label>
-            Available seats
-            <input
-              required
-              type="number"
-              min="0"
-              max="2147483647"
-              name="seats_available"
-            />
-          </label>
-        )}
+        <EventFields
+          event={event}
+          errors={errors}
+          picture={picture}
+          setPicture={setPicture}
+        />
         <div className="sm:col-span-2">
           {error}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {stale && (
               <button
                 type="button"
@@ -131,7 +84,10 @@ export function Editor({ event, onClose }) {
                 Discard draft and reload
               </button>
             )}
-            <button disabled={busy || stale} className="primary">
+            <button
+              disabled={busy || stale || picture.loading || !!picture.error}
+              className="primary"
+            >
               {event ? "Save changes" : "Create event"}
             </button>
             <button
@@ -250,7 +206,7 @@ function Controls({ event, refresh, userId }) {
     <section className="narrow">
       <Back />
       <div className="adminIntro">
-        <img src={photo(event)} alt="" />
+        {event.image_url && <img src={event.image_url} alt="" />}
         <div>
           <h1>{event.name}</h1>
           <Meta event={event} />

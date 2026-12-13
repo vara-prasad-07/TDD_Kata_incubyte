@@ -1,0 +1,3 @@
+ALTER TABLE events
+    ADD COLUMN IF NOT EXISTS image_key VARCHAR(32),
+    ADD COLUMN IF NOT EXISTS image_data BYTEA;

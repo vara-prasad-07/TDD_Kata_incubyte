@@ -217,6 +217,11 @@ for event-code conflicts, including concurrent requests. A duplicate returns
 `409` and the failed insert is rolled back. Unrelated integrity errors are not
 reported as duplicate codes.
 
+The editor proposes a readable code from the event name and a random suffix.
+Create and update requests require a future start, including a timezone.
+The editor uses the browser's local time. See [event photos](docs/api/events.md#event-photos)
+for optional uploads, removal and link visibility.
+
 ## Admin event updates
 
 `PUT /api/events/{id}` requires an admin bearer token and all six detail fields:
@@ -227,7 +232,7 @@ The response still includes the existing ID and current available-seat count.
 Missing events return `404`; duplicate codes return `409` and roll back all changes.
 Clients previously sending a creation body must remove `seats_available` from
 PUT requests. Creation still requires initial seats; intentional increases use
-`POST /api/events/{id}/add-seats`. No database migration is needed.
+`POST /api/events/{id}/add-seats`.
 The web editor sends the original detail GET's `revision` as `Event-Revision`.
 Direct clients may omit it for an unconditional edit that can overwrite changes.
 With the header, if another editor changed the event, `412`
@@ -281,7 +286,8 @@ python migrate.py
 The upgrade applies the SQL files in order within one transaction. Migration
 001 widens `bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)`.
 Migration 002 creates `idempotency_results`. Migration 003 adds ordered
-indexes for event dates and booking history by user or event. Index creation
+indexes for event dates and booking history by user or event. Migration 004
+adds nullable photo storage to events. Run it before upgrading the API. Index creation
 can block writes, so schedule upgrades of large databases accordingly. Already upgraded objects are
 checked and skipped. A failed check rolls back the transaction. Unexpected price
 types or incompatible replay tables require investigation before retrying.

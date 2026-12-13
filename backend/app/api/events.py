@@ -25,7 +25,8 @@ from app.services.event import (
     get_upcoming_events,
     search_events,
     stage_seat_addition,
-    upcoming_categories,
+    event_categories,
+    get_event_image,
     update_event,
 )
 from app.services.idempotency import IdempotencyConflictError, execute_inventory_change
@@ -149,8 +150,21 @@ def list_events(
 
 
 @router.get("/categories", response_model=list[str], dependencies=[Depends(get_current_user)])
-def list_categories(session: Annotated[Session, Depends(get_db)]):
-    return upcoming_categories(session)
+def list_categories(session: Annotated[Session, Depends(get_db)], include_past: bool = False):
+    return event_categories(session, include_past)
+
+
+@router.get("/{id}/image/{key}", response_class=Response)
+def event_photo(
+    event_id: Annotated[int, Path(alias="id", gt=0, le=2_147_483_647)],
+    key: str,
+    session: Annotated[Session, Depends(get_db)],
+):
+    """Anyone with the opaque photo link can view the current image."""
+    data = get_event_image(session, event_id, key)
+    if data is None:
+        raise HTTPException(404, "Photo not found.")
+    return Response(data, media_type="image/webp", headers={"Cache-Control": "private, no-cache"})
 
 
 @router.get(

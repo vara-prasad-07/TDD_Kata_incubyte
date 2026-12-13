@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Index, CheckConstraint, DateTime, Numeric, String
+from sqlalchemy import Index, CheckConstraint, DateTime, LargeBinary, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -38,6 +38,13 @@ class Event(Base):
     ticket_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     seats_available: Mapped[int] = mapped_column()
 
+    image_key: Mapped[str | None] = mapped_column(String(32))
+    image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+
+    @property
+    def image_url(self) -> str | None:
+        return f"/api/events/{self.id}/image/{self.image_key}" if self.image_key else None
+
     # Retain booking history rather than cascading deletion of financial records.
     bookings: Mapped[list[Booking]] = relationship(
         back_populates="event", passive_deletes="all"
@@ -51,4 +58,6 @@ class Event(Base):
             self.starts_at.astimezone(timezone.utc).isoformat(),
             format(self.ticket_price, ".2f"),
         ]
+        if self.image_key:
+            fields.append(self.image_key)
         return hashlib.sha256(json.dumps(fields).encode()).hexdigest()

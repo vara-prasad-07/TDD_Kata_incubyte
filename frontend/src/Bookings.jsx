@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { CircleCheck, Ticket, CircleX, Copy } from "lucide-react";
 import { api, Load, useAction } from "./api";
-import { past, photo, money, when } from "./events";
+import { past, poster, money, when } from "./events";
 import { BookingProgress } from "./BookingProgress";
 import "./tickets.css";
 import { Meta, useClock } from "./Explore";
@@ -38,7 +38,7 @@ export function Confirm({ title, children, onConfirm, pending }) {
               })
             }
           >
-            {busy ? "Please wait…" : title}
+            {busy ? "Please waitâ€¦" : title}
           </button>
         </div>
       </dialog>
@@ -87,10 +87,10 @@ export function History() {
             {data.items.map((b) => (
               <article key={b.id} className="panel row">
                 <Link className="rowLink" to={"/bookings/" + b.id}>
-                  {b.event && <img src={photo(b.event)} alt="" />}
+                  {b.event?.image_url && <img src={b.event.image_url} alt="" />}
                   <div>
                     <small>
-                      IRL-{b.id} · {b.tickets}{" "}
+                      IRL-{b.id} Â· {b.tickets}{" "}
                       {b.tickets === 1 ? "ticket" : "tickets"}
                     </small>
                     <h3>{b.event?.name || "View booking"}</h3>
@@ -174,10 +174,10 @@ function TicketInfo({ booking: b }) {
         <div
           className="passArt"
           style={{
-            backgroundImage:
-              "linear-gradient(90deg,#110c2af5,#15103268),url(" +
-              photo(b.event) +
-              ")",
+            backgroundImage: poster(
+              b.event,
+              "linear-gradient(90deg,#110c2af5,#15103268)",
+            ),
           }}
         >
           <span className="eyebrow">

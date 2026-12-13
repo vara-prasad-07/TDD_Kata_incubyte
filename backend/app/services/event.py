@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from uuid import uuid4
 
 from psycopg.errors import ForeignKeyViolation, RestrictViolation, UniqueViolation
 
@@ -105,14 +106,16 @@ def get_upcoming_events(session: Session, filters: EventList):
     return _event_page(session, statement, filters)
 
 
-def upcoming_categories(session: Session):
-    return list(
-        session.scalars(
-            select(Event.category)
-            .distinct()
-            .where(Event.starts_at > datetime.now(timezone.utc))
-            .order_by(Event.category)
-        )
+def event_categories(session: Session, include_past: bool):
+    query = select(Event.category).distinct().order_by(Event.category)
+    if not include_past:
+        query = query.where(Event.starts_at > datetime.now(timezone.utc))
+    return list(session.scalars(query))
+
+
+def get_event_image(session: Session, event_id: int, key: str) -> bytes | None:
+    return session.scalar(
+        select(Event.image_data).where(Event.id == event_id, Event.image_key == key)
     )
 
 
@@ -189,8 +192,15 @@ def _commit_event_changes(session: Session) -> None:
         raise
 
 
+def _apply_photo(event: Event, details: EventCreate | EventUpdate) -> None:
+    if "image" in details.model_fields_set:
+        event.image_data = details.image
+        event.image_key = uuid4().hex if details.image else None
+
+
 def create_event(session: Session, details: EventCreate) -> Event:
-    event = Event(**details.model_dump())
+    event = Event(**details.model_dump(exclude={"image"}))
+    _apply_photo(event, details)
     session.add(event)
     _commit_event_changes(session)
     return event
@@ -207,8 +217,9 @@ def update_event(session: Session, event_id: int, details: EventUpdate, revision
     """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
     check_revision(event, revision)
-    for field, value in details.model_dump().items():
+    for field, value in details.model_dump(exclude={"image"}).items():
         setattr(event, field, value)
+    _apply_photo(event, details)
     _commit_event_changes(session)
     return event
 

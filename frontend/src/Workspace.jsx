@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { AdminEvent, Editor, Report } from "./Admin";
 import { Load } from "./api";
-import { past, photo, when, money } from "./events";
+import { past, poster, when, money } from "./events";
 import "./workspace.css";
 
 export function Workspace({ user, logout, brand }) {
@@ -126,7 +126,7 @@ function EventList({ events }) {
       {events.map((e) => (
         <Link key={e.id} className="eventLine" to={"/admin/" + e.id}>
           <div className="listing">
-            <img src={photo(e)} alt="" />
+            {e.image_url && <img src={e.image_url} alt="" />}
             <div>
               <b>{e.name}</b>
               <p>{e.venue}</p>
@@ -164,10 +164,10 @@ function Spotlight({ event }) {
       <div
         className="nextEvent"
         style={{
-          backgroundImage:
-            "linear-gradient(90deg,#100b2af2,#100b2a45),url(" +
-            photo(event) +
-            ")",
+          backgroundImage: poster(
+            event,
+            "linear-gradient(90deg,#100b2af2,#100b2a45)",
+          ),
         }}
       >
         <span className="eyebrow">Next event</span>
@@ -369,7 +369,7 @@ function Reports({ data }) {
             >
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.name} · {e.event_code}
+                  {e.name} Â· {e.event_code}
                 </option>
               ))}
             </select>

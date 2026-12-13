@@ -37,21 +37,6 @@ export function searchParams(fields) {
   }
   return p;
 }
-export function photo(e) {
-  const type = e.category + " " + e.name;
-  const groups = {
-    classical: /classical|orchestra|symphony|quartet/i,
-    sports: /sports?|basketball|nba/i,
-    theatre: /theat|drama|dance|play/i,
-    conference: /conference|tech|summit|talk/i,
-    workshop: /workshop|pottery|ceramic/i,
-    comedy: /comedy|stand.up/i,
-    festival: /festival/i,
-  };
-  return (
-    "/photos/" +
-    (Object.keys(groups).find((k) => groups[k].test(type)) ||
-      ["live", "concert", "festival"][e.id % 3]) +
-    ".jpg"
-  );
+export function poster(event, gradient) {
+  return event?.image_url ? gradient + ",url(" + event.image_url + ")" : "none";
 }
