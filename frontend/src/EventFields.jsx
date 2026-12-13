@@ -2,43 +2,7 @@ import { useState, useEffect } from "react";
 import { RefreshCw, Check, Plus } from "lucide-react";
 import { api } from "./api";
 
-function localTime(d) {
-  return new Date(+d - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
-
-export function eventBody(form, event) {
-  const { start_date, hour, minute, ...body } = Object.fromEntries(
-    new FormData(form),
-  );
-  const issues = {};
-  for (const input of form.elements) {
-    if (!input.required) continue;
-    const key = input.name;
-    if (!input.value.trim()) issues[key] = "This field is required.";
-    else if (input.type === "number") {
-      if (input.valueAsNumber < 0) issues[key] = "Value cannot be negative.";
-      else if (!input.validity.valid || /e/i.test(input.value))
-        issues[key] =
-          key === "ticket_price"
-            ? "Use up to two decimals and a maximum of $9,999,999,999.99."
-            : "Enter a whole number up to 2,147,483,647.";
-    }
-  }
-  if (!event) body.seats_available = Number(body.seats_available);
-  const local = start_date + "T" + hour + ":" + minute;
-  if (start_date && start_date < localTime(new Date()).slice(0, 10))
-    issues.start_date = "Choose today or a later date.";
-  if (start_date && hour && minute) {
-    const unchanged = event && localTime(new Date(event.starts_at)) === local;
-    const date = new Date(unchanged ? event.starts_at : local);
-    if (!(date > new Date()) || localTime(date) !== local)
-      issues.minute = "Choose a future local time.";
-    else body.starts_at = unchanged ? event.starts_at : date.toISOString();
-  }
-  return { body, issues };
-}
+import { localTime } from "./eventForm";
 
 function Field({ label, name, errors, as: Control = "input", ...props }) {
   const error = errors[name];
@@ -75,6 +39,7 @@ function Start({ event, errors }) {
   const today = localTime(now).slice(0, 10);
   const earliest =
     day === today ? now.getHours() * 60 + now.getMinutes() + 1 : 0;
+  const invalidDay = !day || day < today;
   function choices(count, disabled) {
     return (
       <>
@@ -101,6 +66,7 @@ function Start({ event, errors }) {
         max="9999-12-31"
         value={day}
         onChange={(e) => {
+          tick(new Date());
           setDay(e.target.value);
           setHour("");
           setMinute("");
@@ -114,10 +80,11 @@ function Start({ event, errors }) {
           as="select"
           value={hour}
           onChange={(e) => {
+            tick(new Date());
             setHour(e.target.value);
             setMinute("");
           }}
-          disabled={!day}
+          disabled={invalidDay}
           children={choices(24, (i) => i * 60 + 59 < earliest)}
         />
         <Field
@@ -126,7 +93,7 @@ function Start({ event, errors }) {
           errors={errors}
           as="select"
           value={minute}
-          disabled={!hour}
+          disabled={invalidDay || !hour}
           onChange={(e) => setMinute(e.target.value)}
           children={choices(60, (i) => Number(hour) * 60 + i < earliest)}
         />
@@ -164,7 +131,7 @@ function Categories({ event, errors }) {
         name="category"
         placeholder="Find or create a category"
         maxLength={50}
-        errors={errors}
+        errors={value.trim() ? {} : errors}
         value={value}
         onChange={(e) => change(e.target.value)}
         onBlur={() => {

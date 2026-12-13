@@ -1,4 +1,5 @@
-import { EventFields, eventBody } from "./EventFields";
+import { EventFields } from "./EventFields";
+import { eventBody } from "./eventForm";
 import { Pager } from "./Pager";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";

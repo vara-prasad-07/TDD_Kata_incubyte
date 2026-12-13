@@ -1,11 +1,10 @@
 """Event inputs, shared event responses, and admin summary output."""
 
 from datetime import datetime, timezone
-
-from app.schemas.image import event_image
 from decimal import Decimal
 from typing import Literal
 
+from app.schemas.image import event_image
 from app.schemas.page import Page, PageRequest
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -22,11 +21,11 @@ class EventDetails(BaseModel):
     ticket_price: Decimal = Field(
         ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
-
-
     image: bytes | None = None
 
-    _validate_image = field_validator("image", mode="before", json_schema_input_type=str | None)(event_image)
+    _validate_image = field_validator(
+        "image", mode="before", json_schema_input_type=str | None
+    )(event_image)
 
     @field_validator("starts_at")
     @classmethod

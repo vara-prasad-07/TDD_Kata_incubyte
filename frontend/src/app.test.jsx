@@ -26,6 +26,7 @@ afterEach(() => {
   cleanup();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 function start(path, responses) {
   sessionStorage.setItem("irl", "token");
@@ -798,9 +799,11 @@ it("event editor generates readable codes and offers existing and new categories
   const first = code.value;
   await user.click(screen.getByRole("button", { name: "Regenerate code" }));
   expect(code.value).not.toBe(first);
+  await user.click(screen.getByRole("button", { name: "Create event" }));
   await user.click(await screen.findByRole("button", { name: "Music" }));
   const category = screen.getByLabelText("Category");
   expect(category.value).toBe("Music");
+  expect(category.getAttribute("aria-invalid")).toBe("false");
   await user.clear(category);
   await user.type(category, "Poetry");
   await user.click(screen.getByRole("button", { name: /Create .*Poetry/ }));
@@ -809,6 +812,8 @@ it("event editor generates readable codes and offers existing and new categories
   ).toBe("true");
 });
 it("event editor marks missing fields and blocks negatives and past times", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2030, 0, 1, 10, 32, 58));
   const user = start("/admin/new", {
     "/api/auth/me": admin,
     "/api/events/categories?include_past=true": [],
@@ -841,9 +846,14 @@ it("event editor marks missing fields and blocks negatives and past times", asyn
   expect(
     screen.getByLabelText("Minute").options[now.getMinutes() + 1].disabled,
   ).toBe(true);
+  fireEvent.change(screen.getByLabelText("Minute"), {
+    target: { value: "33" },
+  });
+  vi.setSystemTime(new Date(2030, 0, 1, 10, 33, 1));
   for (const label of ["Ticket price ($)", "Available seats"])
     fireEvent.change(screen.getByLabelText(label), { target: { value: "-1" } });
   await user.click(submit);
+  expect(screen.getByText("Choose a future local time.")).toBeTruthy();
   expect(screen.getAllByText(/cannot be negative/i)).toHaveLength(2);
   expect(fetch.mock.calls.some(([, opts]) => opts.method === "POST")).toBe(
     false,
@@ -862,3 +872,15 @@ it("event editor previews and removes an optional picture", async () => {
   await user.click(screen.getByRole("button", { name: "Remove photo" }));
   expect(screen.queryByAltText("Event preview")).toBeNull();
 });
+
+it.each([undefined, "/api/events/1/image/randomkey"])(
+  "uses only the uploaded photo on checkout (%s)",
+  async (image_url) => {
+    start("/events/1", { "/api/events/1": { ...event, image_url } });
+    await screen.findByRole("button", { name: "Add ticket" });
+    const background =
+      document.querySelector(".eventPoster").style.backgroundImage;
+    if (image_url) expect(background).toContain(image_url);
+    else expect(background).toBe("none");
+  },
+);
