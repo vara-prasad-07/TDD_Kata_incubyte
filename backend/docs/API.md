@@ -11,6 +11,7 @@ authentication requirements, responses, and business rules.
 | [Health](api/health.md) | `GET /health` | Public |
 | [Authentication](api/auth.md#post-apiauthregister) | `POST /api/auth/register` | Public |
 | [Authentication](api/auth.md#post-apiauthlogin) | `POST /api/auth/login` | Public |
+| [Current account](api/auth.md#get-apiauthme) | `GET /api/auth/me` | Authenticated bearer token |
 | [Events](api/events.md#post-apievents) | `POST /api/events` | Admin bearer token |
 | [Events](api/events.md#get-apievents) | `GET /api/events` | Authenticated bearer token |
 | [Event search](api/events.md#get-apieventssearch) | `GET /api/events/search` | Authenticated bearer token |

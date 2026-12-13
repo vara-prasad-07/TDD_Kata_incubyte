@@ -39,7 +39,9 @@ def test_returns_only_current_user_id_email_and_role(account_api, is_admin):
 
 def test_same_token_reflects_promotion_demotion_and_email_changes(account_api):
     client, sessions, headers, user_id = account_api
-    assert client.get("/api/auth/me", headers=headers).json()["is_admin"] is False
+    initial = client.get("/api/auth/me", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["is_admin"] is False
     for role, email in [(True, "admin@example.com"), (False, "member@example.com")]:
         with sessions.begin() as session:
             user = session.get(User, user_id)

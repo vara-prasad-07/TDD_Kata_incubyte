@@ -100,3 +100,49 @@ Both regular users and admins use this endpoint.
 - Tokens identify the user by ID and contain no password, hash, or admin flag.
 - Send tokens to protected endpoints as `Authorization: Bearer <access_token>`. Current permissions are read from the database.
 - There are no refresh tokens or logout endpoint yet; log in again after expiry.
+
+## GET /api/auth/me
+
+**Purpose:** Return the current user's identity and admin role for account and
+navigation screens.
+
+**Authentication:** Requires `Authorization: Bearer <access_token>` for an
+existing user. Both regular users and admins can access their own account.
+
+**Request:** No body or supported query parameters. The token identifies the
+account; query parameters such as `user_id` or `is_admin` cannot select another
+user or override the role.
+
+```sh
+curl 'http://localhost:8000/api/auth/me' \
+  --header 'Authorization: Bearer <access_token>'
+```
+
+**Success - 200 OK:** Exactly these three fields:
+
+```json
+{
+  "id": 1,
+  "email": "guest@example.com",
+  "is_admin": false
+}
+```
+
+Successful responses include `Cache-Control: no-store` and `Pragma: no-cache`.
+
+**Business rules:**
+
+- The user and current `is_admin` value are read from the database on every
+  request. Promotion, demotion, and email changes appear with the same valid token.
+- A token belonging to a deleted account returns `401`.
+- Passwords, password hashes, tokens, and creation timestamps are not returned.
+- Reading account details does not modify the account or issue a new token.
+- Navigation may use `is_admin` to show admin controls; protected endpoints
+  continue to enforce their own authorization checks on every request.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |

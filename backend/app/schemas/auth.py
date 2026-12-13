@@ -1,4 +1,4 @@
-"""Public authentication request and response contracts."""
+"""Authentication inputs and safe public account response contracts."""
 
 from datetime import datetime
 from typing import Literal
@@ -41,10 +41,5 @@ class CurrentUserResponse(BaseModel):
     is_admin: bool
 
 
-class UserResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    email: str
-    is_admin: bool
+class UserResponse(CurrentUserResponse):
     created_at: datetime

@@ -162,6 +162,17 @@ Access tokens expire and require another login; refresh tokens and a logout
 revocation list are not implemented. Apply login rate limits at the API gateway
 and serve the API over HTTPS in deployment.
 
+## Current account
+
+`GET /api/auth/me` requires a bearer token and returns exactly `id`, `email`,
+and `is_admin` for the authenticated user. The account is read from PostgreSQL
+on every request, so promotion, demotion, and email changes appear without
+another login. Deleted accounts and missing/invalid/expired tokens return `401`.
+Successful responses use `Cache-Control: no-store` and `Pragma: no-cache`.
+See the [current account reference](docs/api/auth.md#get-apiauthme) for the
+response and errors. Account and navigation screens can use the role to show
+controls; server endpoints still enforce authorization independently.
+
 ## Event listing, search, and detail
 
 `GET /api/events` lists upcoming events for authenticated users.
@@ -426,3 +437,13 @@ changes ownership in the database and checks that the same token loses access
 while the current owner gains it. Confirmation and own-history tests also run
 together to verify that `/api/bookings/me` remains accessible.
 After refactoring, the full PostgreSQL suite passed: **328 tests**.
+For the current account endpoint, Codex followed red-green-refactor in separate
+commits: 12 failing HTTP cases, an authenticated endpoint using the existing
+current-user dependency, then shared account response fields and documentation.
+Tests cover the exact three-field response for regular users and admins,
+promotion/demotion and email changes with the same token, account isolation,
+missing/invalid/expired tokens, deleted accounts, JWT configuration errors,
+no-store headers, and registration/login integration. Current-account, login,
+and registration tests passed together, preserving the registration response's
+creation timestamp while keeping it out of the current-account response.
+After refactoring, the full PostgreSQL suite passed: **340 tests**.
