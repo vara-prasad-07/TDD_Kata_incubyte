@@ -61,21 +61,6 @@ The [GitHub Actions workflow](.github/workflows/ci.yml) runs three jobs in paral
 | Vercel | Deploy the backend from the tested commit. Check `/health` and [`/api/ready`](backend/docs/api/health.md#get-apiready) for JWT configuration, database access, mapped columns and the expected commit. |
 | Netlify | Publish the saved frontend build without rebuilding. [Production checks](.github/production_smoke.py) compare the live JavaScript with the CI artifact and verify the API release through Netlify's proxy. |
 
-### Enable production deployment
-
-1. Configure Vercel with **Root Directory** set to `backend` and the [production environment variables](#environment-variables). Keep the database URL and JWT signing key in Vercel. Use the existing Netlify site and Vercel project linked at the top of this README.
-2. Disable independent Git production deployments on **both** hosts so a push cannot bypass CI. Restrict the GitHub `production` environment to `main`.
-3. Add five **environment secrets** under `production`. Vercel needs `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Netlify needs `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`.
-4. Approve the production schema as described below. Then set the GitHub Actions **repository variable** `CD_ENABLED` to `true`. Run **Actions → CI → Run workflow** on `main` for the first release. Later pushes to `main` deploy automatically after checks pass.
-
-### Approve migrations and recover a release
-
-**Migration approval is manual.** On first setup and whenever [the migrations directory](backend/migrations/) changes, review the SQL for compatibility with the running API. Back up the database and follow the [upgrade procedure](backend/README.md#upgrade-an-existing-database) against production. After verification, run `git rev-parse HEAD:backend/migrations` on the reviewed commit and save the output as the `production` environment variable `APPROVED_MIGRATIONS` in GitHub. This records operator approval. CI runs migrations only on disposable databases. An absent or mismatched value blocks publication.
-
-**If a check fails**, subsequent steps stop. A failed API check leaves the previous frontend live. A failed post-deployment check can leave the new version serving traffic. To recover, set `CD_ENABLED` to `false`, restore the last compatible Netlify deploy if the UI changed, then roll back Vercel if needed. Verify the site, sign in and load events. Review database changes separately before re-enabling releases. Application rollback does not reverse SQL migrations.
-
-**Edit the diagrams** by dragging any local SVG from [docs/diagrams](docs/diagrams/) into [diagrams.net](https://app.diagrams.net/). Move the blocks on the canvas and save as SVG with **Include a copy of my diagram** enabled.
-
 ## Quick start for judges
 
 Install Docker Desktop or Docker Engine with Compose v2.20 or later. Start the demo from the repository root.
