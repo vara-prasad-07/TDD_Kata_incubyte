@@ -224,7 +224,15 @@ def delete_event(session: Session, event_id: int) -> None:
 
 def stage_seat_addition(session: Session, event_id: int, seats: int) -> Event:
     event = _get_event_for_update(session, event_id)
-    if event.seats_available + seats > 2_147_483_647:
+    # Inventory writers lock this event first, so the sum includes any booking
+    # or cancellation that committed while we waited for the lock.
+    confirmed = session.scalar(
+        select(func.coalesce(func.sum(Booking.tickets), 0)).where(
+            Booking.event_id == event_id,
+            Booking.status == BookingStatus.CONFIRMED,
+        )
+    )
+    if event.seats_available + confirmed + seats > 2_147_483_647:
         raise SeatsLimitExceededError
     event.seats_available += seats
     return event
