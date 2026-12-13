@@ -1,0 +1,94 @@
+"""Exercise upgrades from the schema that predates both SQL migrations."""
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import inspect, text
+
+from app.models import Booking, Event
+from app.security import create_access_token, get_jwt_settings
+
+
+@pytest.fixture
+def legacy_api(empty_api):
+    client, sessions, engine, schema = empty_api
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f'SET LOCAL search_path TO "{schema}"')
+        conn.exec_driver_sql("""
+            CREATE TABLE users (
+                id SERIAL PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL,
+                password_hash VARCHAR(255) NOT NULL, is_admin BOOLEAN NOT NULL DEFAULT false,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            CREATE TABLE events (
+                id SERIAL PRIMARY KEY, event_code VARCHAR(50) UNIQUE NOT NULL,
+                name VARCHAR(200) NOT NULL, venue VARCHAR(255) NOT NULL,
+                category VARCHAR(50) NOT NULL, starts_at TIMESTAMPTZ NOT NULL,
+                ticket_price NUMERIC(12,2) NOT NULL, seats_available INTEGER NOT NULL
+            );
+            CREATE TABLE bookings (
+                id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+                event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE RESTRICT,
+                tickets INTEGER NOT NULL, total_price NUMERIC(18,2) NOT NULL,
+                booked_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                status VARCHAR(9) NOT NULL DEFAULT 'confirmed'
+            );
+            INSERT INTO users (email,password_hash,is_admin) VALUES ('admin@example.com','unused',true);
+            INSERT INTO events (event_code,name,venue,category,starts_at,ticket_price,seats_available)
+            VALUES ('OLD','Show','Hall','Music',now()+interval '1 day',19.95,5),
+                   ('MAX','Big show','Hall','Music',now()+interval '1 day',9999999999.99,2147483647);
+            INSERT INTO bookings (user_id,event_id,tickets,total_price) VALUES (1,1,2,39.90);
+        """)
+    token = create_access_token(1, get_jwt_settings())
+    return client, sessions, engine, schema, {"Authorization": f"Bearer {token}"}
+
+
+def test_upgrade_preserves_history_and_supports_maximum_total(legacy_api):
+    client, sessions, engine, schema, headers = legacy_api
+    from migrate import upgrade
+
+    upgrade(engine, schema)
+    with sessions() as session:
+        assert session.get(Booking, 1).total_price == Decimal("39.90")
+    result = client.post(
+        "/api/events/2/book", headers=headers, json={"tickets": 2147483647}
+    )
+    assert result.status_code == 201
+    assert result.json()["total_price"] == "21474836469978525163.53"
+
+
+@pytest.mark.parametrize(
+    "action,field,status,remaining",
+    [("book", "tickets", 201, 3), ("add-seats", "seats", 200, 7)],
+)
+def test_repeated_upgrade_preserves_replay_results(
+    legacy_api, action, field, status, remaining
+):
+    client, sessions, engine, schema, headers = legacy_api
+    from migrate import upgrade
+
+    upgrade(engine, schema)
+    headers["Idempotency-Key"] = "migration-test"
+    path = f"/api/events/1/{action}"
+    first = client.post(path, headers=headers, json={field: 2})
+    assert first.status_code == status
+    upgrade(engine, schema)
+    retry = client.post(path, headers=headers, json={field: 2})
+    assert retry.status_code == status
+    assert retry.json() == first.json()
+    with sessions() as session:
+        assert session.get(Event, 1).seats_available == remaining
+
+
+def test_upgrade_rejects_incompatible_table_without_partial_changes(legacy_api):
+    _, _, engine, schema, _ = legacy_api
+    from migrate import upgrade
+
+    with engine.begin() as conn:
+        conn.execute(text(f'CREATE TABLE "{schema}".idempotency_results (key TEXT)'))
+    with pytest.raises(RuntimeError, match="idempotency_results"):
+        upgrade(engine, schema)
+    columns = inspect(engine).get_columns("bookings", schema=schema)
+    assert (
+        next(c["type"].precision for c in columns if c["name"] == "total_price") == 18
+    )

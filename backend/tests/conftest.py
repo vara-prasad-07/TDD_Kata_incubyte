@@ -17,7 +17,7 @@ from main import app
 
 
 @pytest.fixture
-def auth_api(monkeypatch):
+def empty_api(monkeypatch):
     # Tests use a disposable key, never the application's signing key.
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-signing-key-" + uuid4().hex)
     monkeypatch.setenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
@@ -31,7 +31,6 @@ def auth_api(monkeypatch):
             connection.execute(CreateSchema(schema))
         bound = engine.execution_options(schema_translate_map={None: schema})
         try:
-            Base.metadata.create_all(bound)
             sessions = sessionmaker(bind=bound, expire_on_commit=False)
 
             def test_db():
@@ -44,13 +43,20 @@ def auth_api(monkeypatch):
 
             app.dependency_overrides[get_db] = test_db
             with TestClient(app) as client:
-                yield client, sessions
+                yield client, sessions, bound, schema
         finally:
             app.dependency_overrides.pop(get_db, None)
             with engine.begin() as connection:
                 connection.execute(DropSchema(schema, cascade=True))
     finally:
         engine.dispose()
+
+
+@pytest.fixture
+def auth_api(empty_api):
+    client, sessions, bound, _ = empty_api
+    Base.metadata.create_all(bound)
+    return client, sessions
 
 
 @pytest.fixture
