@@ -31,7 +31,14 @@ from app.services.event import (
 from app.services.idempotency import IdempotencyConflictError, execute_inventory_change
 
 
-EventRevision = Annotated[str | None, Header(alias="Event-Revision", max_length=64)]
+EventRevision = Annotated[
+    str | None,
+    Header(
+        alias="Event-Revision",
+        max_length=64,
+        description="Required for new writes. Use revision from the event detail GET.",
+    ),
+]
 IdempotencyKey = Annotated[
     str | None, Header(alias="Idempotency-Key", max_length=255, pattern=r"^[!-~]+$")
 ]
@@ -100,6 +107,7 @@ def book_event(
     revision: EventRevision = None,
 ):
     try:
+        # Keep the old fingerprint for replays of bookings made before revisions.
         request = {"action": "book", "event_id": event_id, **details.model_dump()}
         if revision is not None:
             request["revision"] = revision

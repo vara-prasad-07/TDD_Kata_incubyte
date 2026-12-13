@@ -258,6 +258,11 @@ curl --request POST 'http://localhost:8000/api/bookings/1/cancel' \
 existing user. Both regular users and admins can book tickets.
 
 **Request:** `id` is a positive integer event ID. No query parameters.
+Send `Event-Revision: <revision>` from the [event detail response](events.md#get-apieventsid)
+the customer reviewed. If the event changes, refresh the details and ask for
+confirmation before submitting a new request. The inventory check still runs
+under the event lock. A retry of a completed booking with the original revision
+and idempotency key returns the stored response even after a price change.
 
 ```json
 {
@@ -314,7 +319,8 @@ derives the user ID, total price, booking time, and status; clients cannot set t
 | --- | --- |
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `404 Not Found` | Event does not exist: `{"detail": "Event not found."}` |
-| `409 Conflict` | Event has started: `{"detail": "Event has already started."}`, or insufficient seats: `{"detail": "Not enough seats available."}` |
+| `428 Precondition Required` | A new booking requires the `Event-Revision` header. |
+| `409 Conflict` | Event details changed, idempotency key reused with a different revision or payload, event has started: `{"detail": "Event has already started."}`, or insufficient seats: `{"detail": "Not enough seats available."}` |
 | `422 Unprocessable Entity` | Invalid/nonpositive event ID, missing/invalid ticket count, extra fields, or malformed JSON. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 

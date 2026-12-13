@@ -182,9 +182,14 @@ curl 'http://localhost:8000/api/events/1' \
   "category": "conference",
   "starts_at": "2030-06-01T18:00:00+05:30",
   "ticket_price": "19.95",
-  "seats_available": 0
+  "seats_available": 0,
+  "revision": "<opaque event revision>"
 }
 ```
+
+Save the `revision` from this response alongside the displayed details. Send it
+unchanged in the `Event-Revision` request header for a booking or PUT. It covers
+the event ID and all six editable fields. Inventory changes alone preserve it.
 
 **Business rules:** Lookup uses the event ID. Past, started, and sold-out events
 are included. Prices are decimal strings and start times include a timezone.
@@ -376,7 +381,8 @@ All six detail fields are required: `event_code`, `name`, `venue`, `category`,
 trimming rules as [event creation](#post-apievents). Omitting a detail field
 returns `422`. `seats_available` is not accepted in this request.
 
-Example: `PUT /api/events/1`
+For `PUT /api/events/1`, send `Event-Revision: <revision from GET /api/events/1>`
+with the following body. Keep the original revision for the lifetime of the draft.
 
 ```json
 {
@@ -422,8 +428,9 @@ Keep initial seats in POST creation requests. Use `POST /api/events/{id}/add-sea
 with a positive increment to intentionally add inventory; do not copy the whole
 GET response into PUT. This change requires no database migration.
 
-Detail edits still use last-write-wins behavior between admins. Version checks
-for conflicting detail edits are not implemented by this inventory fix.
+The server compares the original revision with the locked event before saving.
+On conflict, keep the draft, fetch the latest details and reconcile the changes.
+Automatically retrying the old draft with a fresh revision can lose edits.
 
 **Errors:**
 
@@ -432,6 +439,8 @@ for conflicting detail edits are not implemented by this inventory fix.
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
 | `404 Not Found` | No event has the requested ID: `{"detail": "Event not found."}` |
+| `412 Precondition Failed` | The event changed since the editor loaded it. |
+| `428 Precondition Required` | Supply the original `Event-Revision` header. |
 | `409 Conflict` | Another event uses the requested code: `{"detail": "Event code already exists."}` |
 | `422 Unprocessable Entity` | Invalid/nonpositive path ID, missing/invalid body fields, extra fields, or malformed JSON. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |

@@ -29,19 +29,19 @@ class StaleRevisionError(Exception):
     """The event changed after the caller read it."""
 
 
-def require_revision(event: Event, revision: str | None) -> None:
-    if not revision:
-        raise MissingRevisionError
-    if event.revision != revision:
-        raise StaleRevisionError
-
-
 class EventHasBookingsError(Exception):
     """Booking history prevents deleting this event."""
 
 
 class SeatsLimitExceededError(Exception):
     """The resulting seat inventory would exceed PostgreSQL's integer limit."""
+
+
+def require_revision(event: Event, revision: str | None) -> None:
+    if not revision:
+        raise MissingRevisionError
+    if event.revision != revision:
+        raise StaleRevisionError
 
 
 def get_event(session: Session, event_id: int) -> Event:

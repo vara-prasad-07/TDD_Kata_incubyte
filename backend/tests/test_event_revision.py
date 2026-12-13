@@ -10,7 +10,7 @@ from app.models import Booking, Event
 
 def snapshot(client, path, headers):
     data = client.get(path, headers=headers).json()
-    revision = data.pop("revision", "unversioned")
+    revision = data.pop("revision")
     del data["id"], data["seats_available"]
     return data, {**headers, "Event-Revision": revision}
 

@@ -184,7 +184,7 @@ inclusive range boundaries, validation, and a search example.
 
 `GET /api/events/{id}` fetches a single event for its detail page with a bearer
 token. Regular users and admins can fetch past and sold-out events. It returns
-the shared event fields as one object, `404` when absent, and `422` for an invalid
+the shared event fields and a `revision` string, `404` when absent, and `422` for an invalid
 ID. See the [event detail reference](docs/api/events.md#get-apieventsid) for an
 example response and authentication errors.
 
@@ -225,8 +225,10 @@ The response still includes the existing ID and current available-seat count.
 Missing events return `404`; duplicate codes return `409` and roll back all changes.
 Clients previously sending a creation body must remove `seats_available` from
 PUT requests. Creation still requires initial seats; intentional increases use
-`POST /api/events/{id}/add-seats`. No database migration is needed. Concurrent
-detail edits between admins remain last-write-wins; version checks are not added.
+`POST /api/events/{id}/add-seats`. No database migration is needed.
+Send the `revision` from the original detail GET as the `Event-Revision` header.
+A missing revision returns `428`. If another editor changed the event, `412`
+leaves the saved details intact. Reload and reconcile the draft before retrying.
 See [event update documentation](docs/api/events.md#put-apieventsid) for the
 request, response, authorization rules, and errors.
 
@@ -252,7 +254,10 @@ the request, validation, errors, and retry behavior.
 ## Event booking
 
 `POST /api/events/{id}/book` accepts `{"tickets": 2}` with a user's bearer token.
-It returns `201` with a confirmed booking and reduces available seats atomically.
+Send `Event-Revision` from the detail GET the customer reviewed. A missing
+revision returns `428`. If the details changed, `409` requires a fresh review
+and confirmation. Reuse the original revision and key on uncertain retries.
+A successful request returns `201` with a confirmed booking and reduces available seats atomically.
 Past/started events and insufficient seats return `409`. The user and total price
 come from authentication and the event; clients cannot override them.
 See [booking documentation](docs/api/bookings.md#post-apieventsidbook) for the
