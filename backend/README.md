@@ -247,8 +247,9 @@ the request, errors, and concurrency behavior.
 
 `POST /api/events/{id}/add-seats` requires an admin bearer token and accepts
 `{"seats": 3}`. It adds to the current available-seat count and returns the
-updated event with `200`. Seat counts must be positive JSON integers; an
-increment exceeding the supported inventory limit returns `409` without changes.
+updated event with `200`. Seat counts must be positive JSON integers. A
+seat addition that would raise available seats plus confirmed tickets above
+2,147,483,647 returns `409` without changes. This preserves cancellation capacity.
 Row locking coordinates increments with bookings and other event writes.
 See [add-seats documentation](docs/api/events.md#post-apieventsidadd-seats) for
 the request, validation, errors, and retry behavior.

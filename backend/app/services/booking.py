@@ -9,7 +9,7 @@ from app.models import Booking, BookingStatus, Event, User
 from app.schemas.booking import HistoryRequest
 from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
-from app.services.event import EventNotFoundError, require_revision
+from app.services.event import MAX_EVENT_CAPACITY, EventNotFoundError, require_revision
 
 
 class BookingConflictError(Exception):
@@ -158,7 +158,7 @@ def cancel_booking(session: Session, booking_id: int, user_id: int) -> Booking:
         raise BookingConflictError("Booking is already cancelled.")
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")
-    if event.seats_available + booking.tickets > 2_147_483_647:
+    if event.seats_available + booking.tickets > MAX_EVENT_CAPACITY:
         raise BookingConflictError("Restored seats would exceed the supported limit.")
 
     booking.status = BookingStatus.CANCELLED

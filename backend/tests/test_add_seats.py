@@ -177,14 +177,18 @@ def test_addition_reserves_capacity_for_every_confirmed_ticket(seats_api):
     assert cancel(bookings.pop()).status_code == 200
     # One available seat and four confirmed tickets still occupy five places.
     keyed = {**headers, "Idempotency-Key": "capacity"}
-    rejected = client.post(path + "/add-seats", headers=keyed, json={"seats": 2_147_483_643})
+    rejected = client.post(
+        path + "/add-seats", headers=keyed, json={"seats": 2_147_483_643}
+    )
     assert rejected.status_code == 409
     with sessions() as session:
         assert session.get(Event, event_id).seats_available == 1
 
     # A rejected addition must leave the key free and cancelled tickets must
     # not count twice. Fill exactly to capacity, then restore both bookings.
-    accepted = client.post(path + "/add-seats", headers=keyed, json={"seats": 2_147_483_642})
+    accepted = client.post(
+        path + "/add-seats", headers=keyed, json={"seats": 2_147_483_642}
+    )
     assert accepted.status_code == 200
     for booking_id in bookings:
         assert cancel(booking_id).status_code == 200
@@ -206,11 +210,15 @@ def test_concurrent_additions_cannot_use_reserved_cancellation_capacity(seats_ap
     assert booked.status_code == 201
 
     def add(_):
-        return client.post(path + "/add-seats", headers=headers, json={"seats": 1}).status_code
+        return client.post(
+            path + "/add-seats", headers=headers, json={"seats": 1}
+        ).status_code
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(add, range(2))) == [200, 409]
-    cancelled = client.post(f"/api/bookings/{booked.json()['id']}/cancel", headers=headers)
+    cancelled = client.post(
+        f"/api/bookings/{booked.json()['id']}/cancel", headers=headers
+    )
     assert cancelled.status_code == 200
     with sessions() as session:
         assert session.get(Event, event_id).seats_available == 2_147_483_647

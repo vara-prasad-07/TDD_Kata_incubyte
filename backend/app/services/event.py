@@ -15,6 +15,9 @@ from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
 
 
+MAX_EVENT_CAPACITY = 2_147_483_647
+
+
 class EventCodeAlreadyExistsError(Exception):
     """An event already uses this event code."""
 
@@ -232,7 +235,7 @@ def stage_seat_addition(session: Session, event_id: int, seats: int) -> Event:
             Booking.status == BookingStatus.CONFIRMED,
         )
     )
-    if event.seats_available + confirmed + seats > 2_147_483_647:
+    if event.seats_available + confirmed + seats > MAX_EVENT_CAPACITY:
         raise SeatsLimitExceededError
     event.seats_available += seats
     return event

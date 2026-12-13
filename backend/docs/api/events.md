@@ -323,8 +323,10 @@ returns `seats_available: 8`. Other event fields remain unchanged.
 
 - The submitted count is added to current available seats. Event detail
   [PUT updates](#put-apieventsid) cannot change inventory.
-- The resulting inventory must not exceed 2147483647. An overflow returns `409`
-  without changing the event.
+- Available seats plus confirmed tickets plus the requested increase must
+  stay at or below 2,147,483,647. This leaves room to restore every confirmed
+  ticket on cancellation. Cancelled bookings have already returned their seats.
+  An excessive increase returns `409` without changing inventory.
 - Sold-out events can receive additional seats. Past events can also receive
   seats; the booking endpoint still rejects events that have started.
 - Existing bookings, their totals, and their statuses remain unchanged.
