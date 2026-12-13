@@ -50,7 +50,9 @@ def test_upgrade_preserves_history_and_supports_maximum_total(legacy_api):
     upgrade(engine, schema)
     with sessions() as session:
         assert session.get(Booking, 1).total_price == Decimal("39.90")
-    headers["Event-Revision"] = client.get("/api/events/2", headers=headers).json()["revision"]
+    headers["Event-Revision"] = client.get("/api/events/2", headers=headers).json()[
+        "revision"
+    ]
     result = client.post(
         "/api/events/2/book", headers=headers, json={"tickets": 2147483647}
     )
@@ -68,7 +70,9 @@ def test_repeated_upgrade_preserves_replay_results(
     client, sessions, engine, schema, headers = legacy_api
 
     upgrade(engine, schema)
-    headers["Event-Revision"] = client.get("/api/events/1", headers=headers).json()["revision"]
+    headers["Event-Revision"] = client.get("/api/events/1", headers=headers).json()[
+        "revision"
+    ]
     headers["Idempotency-Key"] = "migration-test"
     path = f"/api/events/1/{action}"
     first = client.post(path, headers=headers, json={field: 2})
@@ -92,3 +96,17 @@ def test_upgrade_rejects_incompatible_table_without_partial_changes(legacy_api):
     assert (
         next(c["type"].precision for c in columns if c["name"] == "total_price") == 18
     )
+
+
+def test_upgrade_adds_ordered_page_indexes(legacy_api):
+    _, _, engine, schema, _ = legacy_api
+    upgrade(engine, schema)
+    upgrade(engine, schema)
+    indexes = {
+        i["name"]: i["column_names"]
+        for table in ["events", "bookings"]
+        for i in inspect(engine).get_indexes(table, schema=schema)
+    }
+    assert indexes["ix_events_start_id"] == ["starts_at", "id"]
+    assert indexes["ix_bookings_owner_date_id"] == ["user_id", "booked_at", "id"]
+    assert indexes["ix_bookings_event_date_id"] == ["event_id", "booked_at", "id"]

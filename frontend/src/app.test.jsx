@@ -682,3 +682,53 @@ it("does not send an unprotected booking when retry storage is full", async () =
     write.mockRestore();
   }
 });
+
+function page(items, total = items.length, number = 1) {
+  return { items, total, page: number, page_size: 20 };
+}
+
+it("pages the event catalog and resets the page when switching sort", async () => {
+  const user = start("/", {
+    "/api/events": [event],
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([event], 21),
+    "/api/events?page=2": page([{ ...event, name: "Another show" }], 21, 2),
+    "/api/events?page=1&sort=low": page([{ ...event, name: "Cheapest" }], 21),
+  });
+  await user.click(await screen.findByRole("button", { name: "Next page" }));
+  await screen.findAllByText("Another show");
+  await user.selectOptions(screen.getByLabelText("Sort events"), "low");
+  await screen.findAllByText("Cheapest");
+  expect(screen.getByText("Page 1 of 2")).toBeTruthy();
+});
+
+it("pages booking history without downloading the event catalog", async () => {
+  const booking = {
+    id: 4,
+    event_id: 1,
+    event,
+    tickets: 1,
+    total_price: "10.15",
+    status: "confirmed",
+  };
+  const counts = { upcoming: 21, past: 0, cancelled: 0 };
+  const user = start("/bookings", {
+    "/api/bookings/me": [booking],
+    "/api/events/search": [event],
+    "/api/bookings/me?group=upcoming&page=1": {
+      ...page([booking], 21),
+      counts,
+    },
+    "/api/bookings/me?group=upcoming&page=2": {
+      ...page([{ ...booking, id: 55 }], 21, 2),
+      counts,
+    },
+  });
+  await screen.findByText("After Hours");
+  expect(fetch.mock.calls.some(([url]) => url.startsWith("/api/events"))).toBe(
+    false,
+  );
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  await screen.findByText(/IRL-55/);
+  expect(screen.getByText("Upcoming (21)")).toBeTruthy();
+});
