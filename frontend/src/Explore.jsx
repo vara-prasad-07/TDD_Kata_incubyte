@@ -1,3 +1,4 @@
+import { Pager, pageNumber } from "./Pager";
 import { BookingProgress } from "./BookingProgress";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -198,27 +199,20 @@ function Card({ event }) {
     </article>
   );
 }
-function Results({ events, filtered }) {
+function Results({ data, filtered, sort, setSort, onPage }) {
   useClock();
-  const [sort, set] = useState("date");
-  const ordered =
-    sort === "date"
-      ? events
-      : [...events].sort(
-          (a, b) =>
-            (a.ticket_price - b.ticket_price) * (sort === "low" ? 1 : -1),
-        );
+  const events = data.items;
   return (
     <>
       <div className="spread sectionTitle">
         <h2>
           {filtered ? "Search results" : "Upcoming events"}{" "}
-          <small>{events.length}</small>
+          <small>{data.total}</small>
         </h2>
         <select
           aria-label="Sort events"
           value={sort}
-          onChange={(e) => set(e.target.value)}
+          onChange={(e) => setSort(e.target.value)}
         >
           <option value="date">Date: soonest</option>
           <option value="low">Price: low to high</option>
@@ -227,7 +221,7 @@ function Results({ events, filtered }) {
       </div>
       {events.length ? (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {ordered.map((e) => (
+          {events.map((e) => (
             <Card key={e.id} event={e} />
           ))}
         </div>
@@ -242,10 +236,11 @@ function Results({ events, filtered }) {
           )}
         </div>
       )}
+      <Pager data={data} onPage={onPage} />
     </>
   );
 }
-function Catalog({ events }) {
+function Catalog({ categories }) {
   const [params, set] = useSearchParams();
   const fields = Object.fromEntries(
     [...params].filter(([key]) =>
@@ -271,122 +266,145 @@ function Catalog({ events }) {
       fields.date_to
     ),
   );
-  const categories = [...new Set(events.map((e) => e.category))];
-  const featured = events.filter((e) => !closed(e)).slice(0, 5);
+  const sort = ["low", "high"].includes(params.get("sort"))
+    ? params.get("sort")
+    : "date";
+  query.set("page", pageNumber(params));
+  if (sort !== "date") query.set("sort", sort);
+  function update(values) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(values)) next.set(key, value);
+    set(next);
+  }
   function apply(form, category) {
     const next = Object.fromEntries(new FormData(form));
     if (category !== undefined) next.category = category;
     set(Object.entries(next).filter(([, v]) => v.trim()));
   }
   return (
-    <>
-      {!filtered && featured.length > 0 && <Feature events={featured} />}
-      {filtered && <h1>Search events</h1>}
-      <form
-        key={params.toString()}
-        className="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply(e.currentTarget);
-        }}
-      >
-        <div className="flex gap-3">
-          <div className="inputIcon grow">
-            <Search />
-            <input
-              aria-label="Event name"
-              type="search"
-              name="name"
-              maxLength={200}
-              defaultValue={fields.name}
-              placeholder="Search by event name"
-            />
-          </div>
-          <button
-            className="outlineBtn"
-            aria-expanded={open}
-            type="button"
-            onClick={() => toggle(!open)}
-          >
-            <SlidersHorizontal />
-            Filters
-          </button>
-          <button className="primary" aria-label="Search">
-            <Search />
-            <span>Search</span>
-          </button>
-        </div>
-        <div className="panel filters" hidden={!open}>
-          <label>
-            Venue
-            <input
-              name="venue"
-              defaultValue={fields.venue}
-              placeholder="Any venue"
-              maxLength={255}
-            />
-          </label>
-          <label>
-            Category
-            <input
-              name="category"
-              list="categories"
-              defaultValue={fields.category}
-              placeholder="Any category"
-              maxLength={50}
-            />
-          </label>
-          <datalist id="categories">
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </datalist>
-          {["date_from", "date_to", "min_price", "max_price"].map((key, i) => (
-            <label key={key}>
-              {["From", "To", "Min price ($)", "Max price ($)"][i]}
-              <input
-                type={i < 2 ? "date" : "number"}
-                min={i < 2 ? undefined : 0}
-                step={i < 2 ? 1 : 0.01}
-                name={key}
-                defaultValue={fields[key]}
-              />
-            </label>
-          ))}
-        </div>
-        <div className="chips">
-          {filtered && (
-            <button type="button" onClick={() => set({})}>
-              Clear all �
-            </button>
-          )}
-          {["", ...categories].map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={(fields.category || "") === c}
-              onClick={(e) => {
-                const form = e.currentTarget.form;
-                if (form.reportValidity()) apply(form, c);
+    <Load path={(filtered ? "/events/search?" : "/events?") + query}>
+      {(data) => {
+        const featured = data.items.filter((e) => !closed(e)).slice(0, 5);
+        return (
+          <>
+            {!filtered && data.page === 1 && featured.length > 0 && (
+              <Feature events={featured} />
+            )}
+            {filtered && <h1>Search events</h1>}
+            <form
+              key={params.toString()}
+              className="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                apply(e.currentTarget);
               }}
             >
-              {c || "All categories"}
-            </button>
-          ))}
-        </div>
-      </form>
-      {filtered ? (
-        <Load path={"/events/search?" + query}>
-          {(list) => <Results events={list} filtered />}
-        </Load>
-      ) : (
-        <Results events={events} />
-      )}
-    </>
+              <div className="flex gap-3">
+                <div className="inputIcon grow">
+                  <Search />
+                  <input
+                    aria-label="Event name"
+                    type="search"
+                    name="name"
+                    maxLength={200}
+                    defaultValue={fields.name}
+                    placeholder="Search by event name"
+                  />
+                </div>
+                <button
+                  className="outlineBtn"
+                  aria-expanded={open}
+                  type="button"
+                  onClick={() => toggle(!open)}
+                >
+                  <SlidersHorizontal />
+                  Filters
+                </button>
+                <button className="primary" aria-label="Search">
+                  <Search />
+                  <span>Search</span>
+                </button>
+              </div>
+              <div className="panel filters" hidden={!open}>
+                <label>
+                  Venue
+                  <input
+                    name="venue"
+                    defaultValue={fields.venue}
+                    placeholder="Any venue"
+                    maxLength={255}
+                  />
+                </label>
+                <label>
+                  Category
+                  <input
+                    name="category"
+                    list="categories"
+                    defaultValue={fields.category}
+                    placeholder="Any category"
+                    maxLength={50}
+                  />
+                </label>
+                <datalist id="categories">
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </datalist>
+                {["date_from", "date_to", "min_price", "max_price"].map(
+                  (key, i) => (
+                    <label key={key}>
+                      {["From", "To", "Min price ($)", "Max price ($)"][i]}
+                      <input
+                        type={i < 2 ? "date" : "number"}
+                        min={i < 2 ? undefined : 0}
+                        step={i < 2 ? 1 : 0.01}
+                        name={key}
+                        defaultValue={fields[key]}
+                      />
+                    </label>
+                  ),
+                )}
+              </div>
+              <div className="chips">
+                {filtered && (
+                  <button type="button" onClick={() => set({})}>
+                    Clear all �
+                  </button>
+                )}
+                {["", ...categories].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={(fields.category || "") === c}
+                    onClick={(e) => {
+                      const form = e.currentTarget.form;
+                      if (form.reportValidity()) apply(form, c);
+                    }}
+                  >
+                    {c || "All categories"}
+                  </button>
+                ))}
+              </div>
+            </form>
+            <Results
+              data={data}
+              filtered={filtered}
+              sort={sort}
+              setSort={(sort) => update({ sort, page: 1 })}
+              onPage={(page) => update({ page })}
+            />
+          </>
+        );
+      }}
+    </Load>
   );
 }
 export function Explore() {
-  return <Load path="/events">{(events) => <Catalog events={events} />}</Load>;
+  return (
+    <Load path="/events/categories">
+      {(categories) => <Catalog categories={categories} />}
+    </Load>
+  );
 }
 function Order({ initial, userId }) {
   useClock();

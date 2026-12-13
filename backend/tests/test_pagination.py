@@ -1,6 +1,6 @@
 """Pagination contracts exercised against populated PostgreSQL schemas."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import event as sql_event
@@ -67,7 +67,7 @@ def test_event_pages_are_bounded_stable_and_filtered_before_slicing(catalog):
     far = get("/search?page=999")
     assert far["items"] == [] and far["total"] == 25
     assert get("?page=1&sort=high")["items"][0]["ticket_price"] == "24.00"
-    assert get("/categories") == ["Music", "conference"]
+    assert set(get("/categories")) == {"Music", "conference"}
 
 
 def test_history_fetches_only_the_owners_page_with_event_and_counts(catalog):

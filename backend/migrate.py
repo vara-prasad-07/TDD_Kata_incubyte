@@ -50,7 +50,7 @@ def _verify_results(conn: Connection, schema: str) -> None:
 
 
 def upgrade(database: Engine, schema: str | None = None) -> None:
-    """Run both scripts in one transaction, scoped to one existing schema."""
+    """Run the scripts in one transaction, scoped to one existing schema."""
     with database.begin() as conn:
         schema = schema or conn.scalar(text("SELECT current_schema()"))
         if not schema:
@@ -74,8 +74,9 @@ def upgrade(database: Engine, schema: str | None = None) -> None:
                 (MIGRATIONS / "002_idempotency_results.sql").read_text()
             )
         _verify_results(conn, schema)
+        conn.exec_driver_sql((MIGRATIONS / "003_page_indexes.sql").read_text())
 
 
 if __name__ == "__main__":
     upgrade(engine)
-    print("Database schema verified through migration 002.")
+    print("Database schema verified through migration 003.")

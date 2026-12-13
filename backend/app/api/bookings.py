@@ -2,13 +2,13 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
 from app.db.session import get_db
 from app.models import User
-from app.schemas.booking import BookingDetailResponse, BookingResponse
+from app.schemas.booking import BookingDetailResponse, BookingResponse, HistoryPage, HistoryRequest
 from app.services.booking import (
     BookingConflictError,
     BookingNotFoundError,
@@ -24,17 +24,18 @@ router = APIRouter(prefix="/api/bookings", tags=["bookings"])
 
 @router.get(
     "/me",
-    response_model=list[BookingResponse],
+    response_model=HistoryPage | list[BookingResponse],
     responses={
         401: {"description": "Missing or invalid authentication token"},
         503: {"description": "Authentication is not configured"},
     },
 )
 def list_my_bookings(
+    filters: Annotated[HistoryRequest, Query()],
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    return get_user_bookings(session, user.id)
+    return get_user_bookings(session, user.id, filters)
 
 
 @router.get(

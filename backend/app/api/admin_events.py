@@ -9,12 +9,17 @@ from app.api.dependencies import get_current_admin
 from app.db.session import get_db
 from app.models import BookingStatus
 from app.schemas.booking import EventBookingsPage
-from app.schemas.event import EventSummaryResponse
+from app.schemas.event import DashboardResponse, EventSummaryResponse
 from app.services.booking import get_event_bookings
-from app.services.event import EventNotFoundError, get_event_summary
+from app.services.event import EventNotFoundError, dashboard, get_event_summary
 
 
 router = APIRouter(prefix="/api/admin/events", tags=["admin events"])
+
+
+@router.get("/dashboard", response_model=DashboardResponse, dependencies=[Depends(get_current_admin)])
+def event_dashboard(session: Annotated[Session, Depends(get_db)]):
+    return dashboard(session)
 
 
 @router.get(

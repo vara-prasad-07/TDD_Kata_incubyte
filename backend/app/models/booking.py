@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, Enum as SqlEnum, ForeignKey, Numeric, func
+from sqlalchemy import Index, CheckConstraint, DateTime, Enum as SqlEnum, ForeignKey, Numeric, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -25,6 +25,8 @@ class BookingStatus(str, Enum):
 class Booking(Base):
     __tablename__ = "bookings"
     __table_args__ = (
+        Index("ix_bookings_owner_date_id", "user_id", "booked_at", "id"),
+        Index("ix_bookings_event_date_id", "event_id", "booked_at", "id"),
         CheckConstraint("tickets >= 1", name="ck_bookings_tickets_positive"),
         CheckConstraint("total_price >= 0", name="ck_bookings_total_price_nonnegative"),
     )

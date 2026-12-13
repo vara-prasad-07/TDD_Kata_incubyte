@@ -1,3 +1,4 @@
+import { Pager } from "./Pager";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
@@ -217,20 +218,7 @@ export function Report({ id }) {
                 <p>No {status} bookings found.</p>
               </div>
             )}
-            {data.total > data.page_size && (
-              <div className="spread mt-4">
-                <button disabled={page === 1} onClick={() => go(page - 1)}>
-                  Previous
-                </button>
-                Page {page}
-                <button
-                  disabled={page * data.page_size >= data.total}
-                  onClick={() => go(page + 1)}
-                >
-                  Next
-                </button>
-              </div>
-            )}
+            <Pager data={data} onPage={go} />
           </>
         )}
       </Load>

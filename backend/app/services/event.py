@@ -1,6 +1,6 @@
 """Event queries and transactional writes."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from psycopg.errors import ForeignKeyViolation, RestrictViolation, UniqueViolation
@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Booking, BookingStatus, Event
-from app.schemas.event import EventCreate, EventSearch, EventUpdate
+from app.schemas.event import EventCreate, EventList, EventSearch, EventUpdate
+from app.services.page import read_page
 
 
 class EventCodeAlreadyExistsError(Exception):
@@ -77,17 +78,65 @@ def get_event_summary(session: Session, event_id: int) -> dict[str, int | Decima
     return dict(summary)
 
 
-def get_upcoming_events(session: Session) -> list[Event]:
-    statement = (
-        select(Event)
-        .where(Event.starts_at > datetime.now(timezone.utc))
-        .order_by(Event.starts_at, Event.id)
-    )
-    return list(session.scalars(statement))
+def _event_order(row):
+    return row.starts_at, row.id
 
 
-def search_events(session: Session, filters: EventSearch) -> list[Event]:
+def _event_page(session, statement, filters):
+    def order(row):
+        if filters.sort == "low":
+            return row.ticket_price, row.id
+        if filters.sort == "high":
+            return row.ticket_price.desc(), row.id
+        return _event_order(row)
+
+    if not filters.paged:
+        return list(session.scalars(statement.order_by(*order(Event)).limit(20)))
+    page, size = filters.page or 1, filters.page_size or 20
+    summary = statement.with_only_columns(func.count().label("total"), maintain_column_froms=True)
+    items, stats = read_page(session, Event, statement, summary, order, page, size)
+    return dict(items=items, page=page, page_size=size, **stats)
+
+
+def get_upcoming_events(session: Session, filters: EventList):
+    statement = select(Event).where(Event.starts_at > datetime.now(timezone.utc))
+    return _event_page(session, statement, filters)
+
+
+def upcoming_categories(session: Session):
+    return list(session.scalars(select(Event.category).distinct()
+        .where(Event.starts_at > datetime.now(timezone.utc)).order_by(Event.category)))
+
+
+def dashboard(session: Session):
+    now = datetime.now(timezone.utc)
+    upcoming = Event.starts_at > now
+    summary = select(
+        func.count().label("upcoming"),
+        func.count().filter(Event.starts_at <= now + timedelta(days=7)).label("week"),
+        func.coalesce(func.sum(Event.seats_available), 0).label("available"),
+        func.count().filter(Event.seats_available == 0).label("sold"),
+    ).where(upcoming)
+    items, stats = read_page(session, Event, select(Event).where(upcoming), summary, _event_order, 1, 5)
+    return dict(items=items, **stats)
+
+
+def search_events(session: Session, filters: EventSearch):
     statement = select(Event)
+    now = datetime.now(timezone.utc)
+    if filters.status == "past":
+        statement = statement.where(Event.starts_at <= now)
+    elif filters.status != "all":
+        statement = statement.where(Event.starts_at > now)
+        if filters.status == "week":
+            statement = statement.where(Event.starts_at <= now + timedelta(days=7))
+        if filters.status == "available":
+            statement = statement.where(Event.seats_available > 0)
+        if filters.status == "sold":
+            statement = statement.where(Event.seats_available == 0)
+    if filters.q:
+        fields = func.concat_ws(" ",Event.name,Event.event_code,Event.category,Event.venue)
+        statement = statement.where(fields.icontains(filters.q, autoescape=True))
     if filters.name is not None:
         statement = statement.where(Event.name.icontains(filters.name, autoescape=True))
     if filters.venue is not None:
@@ -102,7 +151,7 @@ def search_events(session: Session, filters: EventSearch) -> list[Event]:
         statement = statement.where(Event.ticket_price >= filters.min_price)
     if filters.max_price is not None:
         statement = statement.where(Event.ticket_price <= filters.max_price)
-    return list(session.scalars(statement.order_by(Event.starts_at, Event.id)))
+    return _event_page(session, statement, filters)
 
 
 def _commit_event_changes(session: Session) -> None:

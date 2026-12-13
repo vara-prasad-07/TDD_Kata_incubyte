@@ -109,7 +109,10 @@ it("limits quantity and sends only the selected count", async () => {
   );
 });
 it("hides admin controls for customers", async () => {
-  start("/", { "/api/events": [event] });
+  start("/", {
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([event]),
+  });
   await screen.findAllByText(event.name);
   expect(screen.queryByText("Manage events")).toBeNull();
 });
@@ -152,7 +155,10 @@ it("disables booking when seats sell out", async () => {
   ).toBe(true);
 });
 it("returns to sign-in after logout and clears the token", async () => {
-  const user = start("/", { "/api/events": [] });
+  const user = start("/", {
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([]),
+  });
   await screen.findByText("No upcoming events");
   await user.click(screen.getByText("me"));
   await user.click(screen.getByText("Sign out"));
@@ -163,8 +169,16 @@ const admin = { email: "admin@example.com", is_admin: true };
 it("opens the dashboard for an admin and links to the event manager", async () => {
   const user = start("/", {
     "/api/auth/me": admin,
-    "/api/events/search": [event],
-    "/api/events": [event],
+    "/api/admin/events/dashboard": {
+      items: [event],
+      upcoming: 1,
+      week: 1,
+      available: 2,
+      sold: 0,
+    },
+    "/api/events/search?page=1&status=all": page([event]),
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([event]),
     "/api/admin/events/1/summary": {
       confirmed_tickets: 3,
       seats_available: 2,
@@ -179,7 +193,10 @@ it("opens the dashboard for an admin and links to the event manager", async () =
   await screen.findByLabelText("Available seats");
 });
 it("redirects customer requests for admin URLs without fetching admin data", async () => {
-  start("/admin/bookings", { "/api/events": [] });
+  start("/admin/bookings", {
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([]),
+  });
   await screen.findByText("No upcoming events");
   expect(fetch.mock.calls.some(([url]) => url.includes("/admin/"))).toBe(false);
   expect(screen.queryByText("Dashboard")).toBeNull();
@@ -187,8 +204,16 @@ it("redirects customer requests for admin URLs without fetching admin data", asy
 it("keeps a separate customer view for administrators", async () => {
   const user = start("/admin", {
     "/api/auth/me": admin,
-    "/api/events/search": [],
-    "/api/events": [],
+    "/api/admin/events/dashboard": {
+      items: [],
+      upcoming: 1,
+      week: 1,
+      available: 2,
+      sold: 0,
+    },
+    "/api/events/search?page=1&status=all": page([]),
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page([]),
   });
   await user.click(await screen.findByRole("link", { name: "Customer view" }));
   await screen.findByText("No upcoming events");
@@ -257,16 +282,19 @@ it.each([true, false])(
   "only animates a successful cancellation (success %s)",
   async (success) => {
     const user = start("/bookings", {
-      "/api/bookings/me": [
-        {
-          id: 4,
-          event_id: 1,
-          tickets: 1,
-          total_price: "10.15",
-          status: "confirmed",
-        },
-      ],
-      "/api/events/search": [event],
+      "/api/bookings/me?group=upcoming&page=1": {
+        ...page([
+          {
+            id: 4,
+            event_id: 1,
+            event,
+            tickets: 1,
+            total_price: "10.15",
+            status: "confirmed",
+          },
+        ]),
+        counts: { upcoming: 1, past: 0, cancelled: 0 },
+      },
     });
     await screen.findByText("After Hours");
     const dialog = document.querySelector("dialog");
@@ -283,6 +311,13 @@ it.each([true, false])(
     await user.click(dialog.querySelector(".danger"));
     await screen.findByText(/Cancelling your booking/);
     expect(screen.queryByAltText("Ticket cancelled")).toBeNull();
+    if (success)
+      fetch.mockResolvedValueOnce(
+        Response.json({
+          ...page([]),
+          counts: { upcoming: 0, past: 0, cancelled: 1 },
+        }),
+      );
     respond(
       success
         ? Response.json({ id: 4, status: "cancelled" })
@@ -308,7 +343,10 @@ const featuredEvents = [
   { ...event, id: 2, name: "Open Air", category: "Music" },
 ];
 it("rotates featured events, wraps around and pauses while held", async () => {
-  start("/", { "/api/events": featuredEvents });
+  start("/", {
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page(featuredEvents),
+  });
   const banner = await screen.findByRole("region", { name: "Featured events" });
   expect(banner.querySelectorAll("button")).toHaveLength(featuredEvents.length);
   vi.useFakeTimers();
@@ -348,7 +386,10 @@ it("rotates featured events, wraps around and pauses while held", async () => {
 });
 it("supports touch, keyboard and direct slide selection with reduced motion", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  start("/", { "/api/events": featuredEvents });
+  start("/", {
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=1": page(featuredEvents),
+  });
   const banner = await screen.findByRole("region", { name: "Featured events" });
   expect(banner.querySelector(".slideStack").getAttribute("aria-live")).toBe(
     "polite",
@@ -389,7 +430,8 @@ it.each([false, true])(
       "/api/auth/login": { access_token: "new-session" },
       "/api/auth/register": { id: 2 },
       "/api/auth/me": { email: "guest@example.com", is_admin: false },
-      "/api/events": [],
+      "/api/events/categories": ["Concert"],
+      "/api/events?page=1": page([]),
     };
     vi.stubGlobal(
       "fetch",

@@ -2,6 +2,9 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
+
+from app.schemas.page import Page, PageRequest
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -55,3 +58,11 @@ class EventBookingsPage(BaseModel):
     total: int
     page: int
     page_size: int
+
+class HistoryRequest(PageRequest):
+    group: Literal["upcoming", "past", "cancelled"] | None = None
+
+
+class HistoryPage(Page):
+    items: list[BookingDetailResponse]
+    counts: dict[str, int]

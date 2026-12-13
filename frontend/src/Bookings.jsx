@@ -1,3 +1,4 @@
+import { Pager } from "./Pager";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Link, useParams, useLocation, useNavigate } from "react-router-dom";
 import { CircleCheck, Ticket, CircleX, Copy } from "lucide-react";
@@ -5,7 +6,7 @@ import { api, Load, useAction } from "./api";
 import { past, photo, money, when } from "./events";
 import { BookingProgress } from "./BookingProgress";
 import "./tickets.css";
-import { Meta, useClock } from "./Explore";
+import { Meta } from "./Explore";
 
 export function Confirm({ title, children, onConfirm, pending }) {
   const ref = useRef(null);
@@ -45,104 +46,83 @@ export function Confirm({ title, children, onConfirm, pending }) {
     </>
   );
 }
-function Wallet({ bookings, events }) {
-  useClock();
-  const [tab, set] = useState("Upcoming");
-  const [cancelled, cancel] = useState([]);
+export function History() {
+  const [tab, set] = useState("upcoming");
+  const [page, go] = useState(1);
   const [notice, notify] = useState("");
   const [showCancellation, setShowCancellation] = useState(false);
   const finishCancellation = useCallback(() => setShowCancellation(false), []);
-  const lookup = new Map(events.map((e) => [e.id, e]));
-  const groups = { Upcoming: [], Past: [], Cancelled: [] };
-  for (const b of bookings) {
-    const event = lookup.get(b.event_id);
-    const group =
-      cancelled.includes(b.id) || b.status === "cancelled"
-        ? "Cancelled"
-        : event && past(event)
-          ? "Past"
-          : "Upcoming";
-    groups[group].push({ ...b, event });
-  }
   if (showCancellation)
     return <BookingProgress cancellation onFinish={finishCancellation} />;
   return (
-    <div className={notice ? "walletUpdated" : undefined}>
-      <div className="chips">
-        {Object.entries(groups).map(([key, items]) => (
-          <button
-            key={key}
-            aria-pressed={key === tab}
-            onClick={() => {
-              set(key);
-              notify("");
-            }}
-          >
-            {key} ({items.length})
-          </button>
-        ))}
-      </div>
-      {notice && <p role="status">{notice}</p>}
-      {!groups[tab].length && (
-        <div className="center">
-          <Ticket />
-          <h3>No {tab.toLowerCase()} bookings</h3>
-          <Link to="/explore">Explore events</Link>
-        </div>
-      )}
-      {groups[tab].map((b) => (
-        <article key={b.id} className="panel row">
-          <Link className="rowLink" to={"/bookings/" + b.id}>
-            {b.event && <img src={photo(b.event)} alt="" />}
-            <div>
-              <small>
-                IRL-{b.id} · {b.tickets}{" "}
-                {b.tickets === 1 ? "ticket" : "tickets"}
-              </small>
-              <h3>{b.event?.name || "View booking"}</h3>
-              {b.event && <Meta event={b.event} />}
-            </div>
-          </Link>
-          <div className="actions">
-            <strong>{money(b.total_price)}</strong>
-            {tab === "Upcoming" && b.event && (
-              <Confirm
-                title="Cancel booking"
-                pending={<BookingProgress cancellation />}
-                onConfirm={async () => {
-                  await api("/bookings/" + b.id + "/cancel", "POST");
-                  setShowCancellation(
-                    !window.matchMedia?.("(prefers-reduced-motion: reduce)")
-                      .matches,
-                  );
-                  cancel((ids) => [...ids, b.id]);
-                  notify("Booking IRL-" + b.id + " cancelled.");
-                }}
-              >
-                This releases all tickets for {b.event.name}. This action cannot
-                be undone.
-              </Confirm>
-            )}
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-export function History() {
-  return (
     <section className="narrow">
       <h1>My bookings</h1>
-      <Load path="/bookings/me">
-        {(bookings) =>
-          bookings.length ? (
-            <Load path="/events/search">
-              {(events) => <Wallet bookings={bookings} events={events} />}
-            </Load>
-          ) : (
-            <Wallet bookings={[]} events={[]} />
-          )
-        }
+      <Load key={notice} path={"/bookings/me?group=" + tab + "&page=" + page}>
+        {(data) => (
+          <div className={notice ? "walletUpdated" : undefined}>
+            <div className="chips">
+              {Object.entries(data.counts).map(([key, count]) => (
+                <button
+                  key={key}
+                  aria-pressed={key === tab}
+                  onClick={() => {
+                    go(1);
+                    set(key);
+                    notify("");
+                  }}
+                >
+                  {key[0].toUpperCase() + key.slice(1)} ({count})
+                </button>
+              ))}
+            </div>
+            {notice && <p role="status">{notice}</p>}
+            {!data.items.length && (
+              <div className="center">
+                <Ticket />
+                <h3>No {tab.toLowerCase()} bookings</h3>
+                <Link to="/explore">Explore events</Link>
+              </div>
+            )}
+            {data.items.map((b) => (
+              <article key={b.id} className="panel row">
+                <Link className="rowLink" to={"/bookings/" + b.id}>
+                  {b.event && <img src={photo(b.event)} alt="" />}
+                  <div>
+                    <small>
+                      IRL-{b.id} · {b.tickets}{" "}
+                      {b.tickets === 1 ? "ticket" : "tickets"}
+                    </small>
+                    <h3>{b.event?.name || "View booking"}</h3>
+                    {b.event && <Meta event={b.event} />}
+                  </div>
+                </Link>
+                <div className="actions">
+                  <strong>{money(b.total_price)}</strong>
+                  {tab === "upcoming" && b.event && !past(b.event) && (
+                    <Confirm
+                      title="Cancel booking"
+                      pending={<BookingProgress cancellation />}
+                      onConfirm={async () => {
+                        await api("/bookings/" + b.id + "/cancel", "POST");
+                        setShowCancellation(
+                          !window.matchMedia?.(
+                            "(prefers-reduced-motion: reduce)",
+                          ).matches,
+                        );
+                        if (page > 1 && data.items.length === 1) go(page - 1);
+                        notify("Booking IRL-" + b.id + " cancelled.");
+                      }}
+                    >
+                      This releases all tickets for {b.event.name}. This action
+                      cannot be undone.
+                    </Confirm>
+                  )}
+                </div>
+              </article>
+            ))}
+            <Pager data={data} onPage={go} />
+          </div>
+        )}
       </Load>
     </section>
   );

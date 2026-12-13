@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Pager, pageNumber } from "./Pager";
+import { useEffect, useState } from "react";
 import {
   Link,
   NavLink,
@@ -27,7 +28,6 @@ import {
 import { AdminEvent, Editor, Report } from "./Admin";
 import { Load } from "./api";
 import { past, photo, when, money } from "./events";
-import { useClock } from "./Explore";
 import "./workspace.css";
 
 export function Workspace({ user, logout, brand }) {
@@ -224,23 +224,13 @@ function Spotlight({ event }) {
     </section>
   );
 }
-function Dashboard({ events }) {
-  const upcoming = events.filter((e) => !past(e));
+function Dashboard({ data }) {
+  const upcoming = data.items;
   const metrics = [
-    [CalendarDays, "Upcoming events", upcoming.length, "upcoming"],
-    [CalendarClock, "Next 7 days", upcoming.filter(soon).length, "week"],
-    [
-      Armchair,
-      "Available seats",
-      upcoming.reduce((n, e) => n + e.seats_available, 0),
-      "available",
-    ],
-    [
-      TicketX,
-      "Sold out",
-      upcoming.filter((e) => !e.seats_available).length,
-      "sold",
-    ],
+    [CalendarDays, "Upcoming events", data.upcoming, "upcoming"],
+    [CalendarClock, "Next 7 days", data.week, "week"],
+    [Armchair, "Available seats", data.available, "available"],
+    [TicketX, "Sold out", data.sold, "sold"],
   ];
   return (
     <>
@@ -281,31 +271,31 @@ function Dashboard({ events }) {
     </>
   );
 }
-function soon(e) {
-  return !past(e) && Date.parse(e.starts_at) <= Date.now() + 7 * 86400000;
-}
 const filters = {
-  all: ["All events", () => true],
-  upcoming: ["Upcoming", (e) => !past(e)],
-  week: ["Next 7 days", soon],
-  available: ["Available", (e) => !past(e) && e.seats_available > 0],
-  sold: ["Sold out", (e) => !past(e) && !e.seats_available],
-  past: ["Past", past],
+  all: "All events",
+  upcoming: "Upcoming",
+  week: "Next 7 days",
+  available: "Available",
+  sold: "Sold out",
+  past: "Past",
 };
-function Manage({ events }) {
-  const [query, set] = useState("");
+function Manage() {
   const [params, change] = useSearchParams();
+  const [query, set] = useState(params.get("q") || "");
   const status = Object.hasOwn(filters, params.get("status"))
     ? params.get("status")
     : "all";
-  const matches = events.filter(
-    (e) =>
-      filters[status][1](e) &&
-      [e.name, e.event_code, e.category, e.venue]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  const search = params.get("q") || "";
+  useEffect(() => {
+    if (query.trim() === search) return;
+    const timer = setTimeout(
+      () => change({ status, q: query.trim() }, { replace: true }),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [query, search, change, status]);
+  const request = new URLSearchParams({ page: pageNumber(params), status });
+  if (search) request.set("q", search);
   return (
     <>
       <Header
@@ -319,6 +309,7 @@ function Manage({ events }) {
             type="search"
             placeholder="Search events, venues, codes or categories"
             aria-label="Find event"
+            maxLength={255}
             value={query}
             onChange={(e) => set(e.target.value)}
           />
@@ -326,24 +317,35 @@ function Manage({ events }) {
         <select
           aria-label="Event status"
           value={status}
-          onChange={(e) => change({ status: e.target.value })}
+          onChange={(e) => change({ status: e.target.value, q: query.trim() })}
         >
-          {Object.entries(filters).map(([key, [name]]) => (
+          {Object.entries(filters).map(([key, name]) => (
             <option key={key} value={key}>
               {name}
             </option>
           ))}
         </select>
       </div>
-      <p className="mb-4">
-        {matches.length} {matches.length === 1 ? "event" : "events"}
-      </p>
-      <EventList events={matches} />
+      <Load path={"/events/search?" + request}>
+        {(data) => (
+          <>
+            <p className="mb-4">
+              {data.total} {data.total === 1 ? "event" : "events"}
+            </p>
+            <EventList events={data.items} />
+            <Pager
+              data={data}
+              onPage={(page) => change({ page, status, q: search })}
+            />
+          </>
+        )}
+      </Load>
     </>
   );
 }
-function Reports({ events }) {
+function Reports({ data }) {
   const [params, change] = useSearchParams();
+  const events = data.items;
   const event =
     events.find((e) => String(e.id) === params.get("event")) ||
     events.find((e) => !past(e)) ||
@@ -361,7 +363,9 @@ function Reports({ events }) {
             <select
               className="mt-2 w-full"
               value={event.id}
-              onChange={(e) => change({ event: e.target.value })}
+              onChange={(e) =>
+                change({ page: data.page, event: e.target.value })
+              }
             >
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -370,20 +374,30 @@ function Reports({ events }) {
               ))}
             </select>
           </label>
+          <Pager data={data} onPage={(page) => change({ page })} />
           <Report key={event.id} id={event.id} />
         </>
       ) : (
-        <p>Create an event to start tracking bookings.</p>
+        <>
+          <p>No events on this page.</p>
+          <Pager data={data} onPage={(page) => change({ page })} />
+        </>
       )}
     </>
   );
 }
 function Catalog({ view }) {
-  useClock();
-  const Page = { dashboard: Dashboard, events: Manage, bookings: Reports }[
-    view
-  ];
+  const [params] = useSearchParams();
+  if (view === "events") return <Manage />;
+  if (view === "dashboard")
+    return (
+      <Load path="/admin/events/dashboard">
+        {(data) => <Dashboard data={data} />}
+      </Load>
+    );
   return (
-    <Load path="/events/search">{(events) => <Page events={events} />}</Load>
+    <Load path={"/events/search?page=" + pageNumber(params)}>
+      {(data) => <Reports data={data} />}
+    </Load>
   );
 }

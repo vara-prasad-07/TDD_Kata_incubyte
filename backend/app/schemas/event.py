@@ -2,6 +2,9 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
+
+from app.schemas.page import Page, PageRequest
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -33,9 +36,15 @@ class AddSeatsRequest(BaseModel):
     seats: int = Field(strict=True, ge=1, le=2_147_483_647)
 
 
-class EventSearch(BaseModel):
+class EventList(PageRequest):
+    sort: Literal["date", "low", "high"] = "date"
+
+
+class EventSearch(EventList):
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    status: Literal["all","upcoming","week","sold","available","past"] = "all"
+    q: str | None = Field(default=None,max_length=255)
     name: str | None = Field(default=None, min_length=1, max_length=200)
     venue: str | None = Field(default=None, min_length=1, max_length=255)
     category: str | None = Field(default=None, min_length=1, max_length=50)
@@ -84,3 +93,14 @@ class EventSummaryResponse(BaseModel):
     confirmed_booking_value: Decimal = Field(
         description="Sum of stored confirmed booking totals; payment collection is not tracked."
     )
+
+class EventPage(Page):
+    items: list[EventResponse]
+
+
+class DashboardResponse(BaseModel):
+    items: list[EventResponse]
+    upcoming: int
+    week: int
+    available: int
+    sold: int

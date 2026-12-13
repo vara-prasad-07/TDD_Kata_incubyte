@@ -10,7 +10,7 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import (
-    AddSeatsRequest, EventCreate, EventDetailResponse, EventResponse, EventSearch, EventUpdate,
+    AddSeatsRequest, EventCreate, EventDetailResponse, EventList, EventPage, EventResponse, EventSearch, EventUpdate,
 )
 from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
@@ -26,6 +26,7 @@ from app.services.event import (
     get_upcoming_events,
     search_events,
     stage_seat_addition,
+    upcoming_categories,
     update_event,
 )
 from app.services.idempotency import IdempotencyConflictError, execute_inventory_change
@@ -135,20 +136,28 @@ def book_event(
 
 @router.get(
     "",
-    response_model=list[EventResponse],
+    response_model=EventPage | list[EventResponse],
     dependencies=[Depends(get_current_user)],
     responses={
         401: {"description": "Missing or invalid authentication token"},
         503: {"description": "Authentication is not configured"},
     },
 )
-def list_events(session: Annotated[Session, Depends(get_db)]):
-    return get_upcoming_events(session)
+def list_events(
+    filters: Annotated[EventList, Query()],
+    session: Annotated[Session, Depends(get_db)],
+):
+    return get_upcoming_events(session, filters)
+
+
+@router.get("/categories", response_model=list[str], dependencies=[Depends(get_current_user)])
+def list_categories(session: Annotated[Session, Depends(get_db)]):
+    return upcoming_categories(session)
 
 
 @router.get(
     "/search",
-    response_model=list[EventResponse],
+    response_model=EventPage | list[EventResponse],
     dependencies=[Depends(get_current_user)],
     responses={
         401: {"description": "Missing or invalid authentication token"},

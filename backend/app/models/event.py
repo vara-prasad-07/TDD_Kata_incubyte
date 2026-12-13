@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, Numeric, String
+from sqlalchemy import Index, CheckConstraint, DateTime, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
+        Index("ix_events_start_id", "starts_at", "id"),
         CheckConstraint("ticket_price >= 0", name="ck_events_ticket_price_nonnegative"),
         CheckConstraint("seats_available >= 0", name="ck_events_seats_nonnegative"),
         CheckConstraint("length(trim(event_code)) > 0", name="ck_events_code_not_blank"),

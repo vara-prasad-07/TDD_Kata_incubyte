@@ -6,7 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Booking, BookingStatus, Event, User
-from app.services.event import EventNotFoundError, get_event, require_revision
+from app.schemas.booking import HistoryRequest
+from app.services.page import read_page
+from app.services.event import EventNotFoundError, require_revision
 
 
 class BookingConflictError(Exception):
@@ -31,13 +33,31 @@ def get_owned_booking(session: Session, booking_id: int, user_id: int) -> Bookin
     return booking
 
 
-def get_user_bookings(session: Session, user_id: int) -> list[Booking]:
-    statement = (
-        select(Booking)
-        .where(Booking.user_id == user_id)
-        .order_by(Booking.booked_at.desc(), Booking.id.desc())
-    )
-    return list(session.scalars(statement))
+def _booking_order(row):
+    return row.booked_at.desc(), row.id.desc()
+
+
+def get_user_bookings(session: Session, user_id: int, filters: HistoryRequest):
+    owner = Booking.user_id == user_id
+    statement = select(Booking).where(owner)
+    if not filters.paged and not filters.group:
+        return list(session.scalars(statement.order_by(*_booking_order(Booking)).limit(20)))
+    now = datetime.now(timezone.utc)
+    confirmed = Booking.status == BookingStatus.CONFIRMED
+    groups = {
+        "upcoming": confirmed & (Event.starts_at > now),
+        "past": confirmed & (Event.starts_at <= now),
+        "cancelled": Booking.status == BookingStatus.CANCELLED,
+    }
+    summary = (select(*(func.count().filter(condition).label(name) for name,condition in groups.items()))
+        .select_from(Booking).join(Event).where(owner))
+    if filters.group:
+        statement = statement.join(Event).where(groups[filters.group])
+    page, size = filters.page or 1, filters.page_size or 20
+    items,counts = read_page(session,Booking,statement,summary,_booking_order,page,size,
+                            eager=lambda row:joinedload(row.event))
+    total = counts[filters.group] if filters.group else sum(counts.values())
+    return dict(items=items,counts=counts,total=total,page=page,page_size=size)
 
 
 def get_event_bookings(
@@ -45,20 +65,17 @@ def get_event_bookings(
     booking_status: BookingStatus | None = None,
 ) -> tuple[list[Booking], int]:
     """Return one page and the filtered count for an existing event."""
-    get_event(session, event_id)
     conditions = [Booking.event_id == event_id]
     if booking_status is not None:
         conditions.append(Booking.status == booking_status)
-    total = session.scalar(select(func.count()).select_from(Booking).where(*conditions))
-    statement = (
-        select(Booking)
-        .where(*conditions)
-        .options(joinedload(Booking.user).load_only(User.id, User.email))
-        .order_by(Booking.booked_at.desc(), Booking.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )
-    return list(session.scalars(statement)), total
+    count = select(func.count()).select_from(Booking).where(*conditions).scalar_subquery()
+    summary = select(count.label("total")).select_from(Event).where(Event.id == event_id)
+    result = read_page(session, Booking, select(Booking).where(*conditions), summary,
+        _booking_order,page,page_size,eager=lambda row:joinedload(row.user).load_only(User.id,User.email))
+    if result is None:
+        raise EventNotFoundError
+    items,stats = result
+    return items,stats["total"]
 
 
 def _commit_booking_changes(session: Session) -> None:
