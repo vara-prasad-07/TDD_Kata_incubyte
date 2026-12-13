@@ -127,3 +127,13 @@ def test_existing_accounts_start_with_initial_session_version(legacy_api):
     upgrade(engine, schema)
     with sessions() as session:
         assert session.get(User, 1).session_version == 0
+
+
+def test_city_upgrade_keeps_existing_events_unassigned(legacy_api):
+    _, sessions, engine, schema, _ = legacy_api
+    upgrade(engine, schema)
+    upgrade(engine, schema)
+    with sessions() as session:
+        assert session.get(Event, 1).city is None
+    indexes = inspect(engine).get_indexes("events", schema=schema)
+    assert "ix_events_city_start_id" in {index["name"] for index in indexes}

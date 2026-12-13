@@ -25,6 +25,7 @@ const event = {
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -990,4 +991,56 @@ it("cancelling the reset clears the current password", async () => {
   await user.click(screen.getByRole("button", { name: "Reset password" }));
   expect(screen.getByLabelText("Current password").value).toBe("");
   expect(screen.queryByLabelText("New password")).toBeNull();
+});
+
+it("selects a city, resets paging and keeps the city on refresh and search", async () => {
+  const responses = {
+    "/api/events/cities": ["Mumbai", "Navi Mumbai"],
+    "/api/events/categories": ["Concert"],
+    "/api/events?page=2": page([event], 21, 2),
+    "/api/events/categories?city=Mumbai": ["Concert"],
+    "/api/events?city=Mumbai&page=1": page([
+      { ...event, name: "Marine Drive Live", city: "Mumbai" },
+    ]),
+    "/api/events/search?category=Concert&city=Mumbai&page=1&status=upcoming":
+      page([]),
+    "/api/events?page=1": page([event]),
+  };
+  const user = start("/explore?page=2", responses);
+  await user.click(await screen.findByRole("button", { name: "Choose city" }));
+  await user.type(screen.getByLabelText("Search cities"), "mumb");
+  await user.click(screen.getByRole("button", { name: "Mumbai" }));
+  await screen.findAllByText("Marine Drive Live");
+  expect(
+    screen.getByRole("button", { name: "Change city: Mumbai" }),
+  ).toBeTruthy();
+  cleanup();
+  const again = start("/explore", responses);
+  await screen.findAllByText("Marine Drive Live");
+  await again.click(screen.getByRole("button", { name: "Concert" }));
+  await screen.findByText("No matching events in Mumbai");
+  await again.click(
+    screen.getByRole("button", { name: "Change city: Mumbai" }),
+  );
+  await again.click(screen.getByRole("button", { name: "All cities" }));
+  expect(
+    await screen.findByRole("button", { name: "Change city: All cities" }),
+  ).toBeTruthy();
+});
+it("offers Indian metro cities in the event editor", async () => {
+  start("/admin/new", { "/api/auth/me": admin });
+  const field = await screen.findByLabelText("City");
+  expect(field.name).toBe("city");
+  expect(Array.from(field.list.options, (option) => option.value)).toEqual(
+    expect.arrayContaining([
+      "Delhi",
+      "Bengaluru",
+      "Kolkata",
+      "Hyderabad",
+      "Chennai",
+      "Pune",
+      "Ahmedabad",
+      "Mumbai",
+    ]),
+  );
 });

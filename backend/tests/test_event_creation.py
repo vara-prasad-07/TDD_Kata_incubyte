@@ -211,3 +211,37 @@ def test_editor_can_reuse_historical_categories(event_api):
     path = "/api/events/categories"
     assert client.get(path, headers=headers).json() == []
     assert client.get(path + "?include_past=true", headers=headers).json() == ["conference"]
+
+
+def test_city_filters_before_paging_and_preserves_legacy_events(event_api):
+    client, _, headers, _ = event_api
+    for code, city, category in [
+        ("A", " Mumbai ", "Music"), ("B", "Mumbai", "Art"),
+        ("C", "Navi Mumbai", "Comedy"), ("D", None, "Legacy"),
+    ]:
+        body = event_body(event_code=code, category=category)
+        if city:
+            body["city"] = city
+        result = client.post("/api/events", headers=headers, json=body)
+        assert result.status_code == 201
+    base = "/api/events"
+    assert len(client.get(base, headers=headers).json()) == 4
+    page = client.get(base + "?city=mUmBaI&page=2&page_size=1", headers=headers).json()
+    assert page["total"] == 2 and page["items"][0]["city"] == "Mumbai"
+    results = client.get(base + "/search?city=Mumbai&category=Art", headers=headers).json()
+    assert [event["event_code"] for event in results] == ["B"]
+    assert client.get(base + "/categories?city=Mumbai", headers=headers).json() == ["Art", "Music"]
+    assert client.get(base + "?city=%20", headers=headers).status_code == 422
+    assert client.get(base + "/cities", headers=headers).json() == ["Mumbai", "Navi Mumbai"]
+
+
+def test_city_edit_changes_revision_and_omission_keeps_city(event_api):
+    client, _, headers, _ = event_api
+    body = event_body()
+    created = client.post("/api/events", headers=headers, json=body).json()
+    path = f"/api/events/{created['id']}"
+    original = client.get(path, headers=headers).json()["revision"]
+    del body["seats_available"]
+    assert client.put(path, headers=headers, json=body | {"city": "Pune"}).status_code == 200
+    assert client.get(path, headers=headers).json()["revision"] != original
+    assert client.put(path, headers=headers, json=body).json()["city"] == "Pune"
