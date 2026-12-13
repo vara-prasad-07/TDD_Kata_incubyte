@@ -38,7 +38,7 @@ class SeatsLimitExceededError(Exception):
     """The resulting seat inventory would exceed PostgreSQL's integer limit."""
 
 
-def require_revision(event: Event, revision: str | None) -> None:
+def check_revision(event: Event, revision: str | None) -> None:
     if revision is not None and event.revision != revision:
         raise StaleRevisionError
 
@@ -206,7 +206,7 @@ def _get_event_for_update(session: Session, event_id: int) -> Event:
 def update_event(session: Session, event_id: int, details: EventUpdate, revision: str | None) -> Event:
     """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
-    require_revision(event, revision)
+    check_revision(event, revision)
     for field, value in details.model_dump().items():
         setattr(event, field, value)
     _commit_event_changes(session)

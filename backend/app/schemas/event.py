@@ -82,7 +82,7 @@ class EventResponse(BaseModel):
 
 
 class EventDetailResponse(EventResponse):
-    revision: str = Field(description="Send as Event-Revision when booking or editing.")
+    revision: str = Field(description="Optional concurrency check. Send as Event-Revision when booking or editing.")
 
 
 class EventSummaryResponse(BaseModel):

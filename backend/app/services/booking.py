@@ -9,7 +9,7 @@ from app.models import Booking, BookingStatus, Event, User
 from app.schemas.booking import HistoryRequest
 from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
-from app.services.event import MAX_EVENT_CAPACITY, EventNotFoundError, require_revision
+from app.services.event import MAX_EVENT_CAPACITY, EventNotFoundError, check_revision
 
 
 class BookingConflictError(Exception):
@@ -133,7 +133,7 @@ def stage_booking(
     # Check time and inventory after acquiring the lock, including any lock wait.
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")
-    require_revision(event, revision)
+    check_revision(event, revision)
     if tickets > event.seats_available:
         raise BookingConflictError("Not enough seats available.")
     booking = Booking(

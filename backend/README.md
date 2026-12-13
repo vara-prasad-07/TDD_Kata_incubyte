@@ -177,7 +177,7 @@ controls; server endpoints still enforce authorization independently.
 `GET /api/events` lists upcoming events for authenticated users.
 `GET /api/events/search` searches events using optional `name`, `venue`,
 `category`, `date_from`, `date_to`, `min_price`, and `max_price` query parameters.
-Search includes past events and combines supplied filters with AND. Both routes
+Unknown search parameters return `422`. Search includes past events and combines supplied filters with AND. Both routes
 require a bearer token. Send `?page=1&page_size=20` for a page with an exact
 total. Unpaged arrays are limited to 20. See [pagination](docs/API.md#pagination)
 for sorting, limits and client migration notes.
@@ -228,8 +228,9 @@ Missing events return `404`; duplicate codes return `409` and roll back all chan
 Clients previously sending a creation body must remove `seats_available` from
 PUT requests. Creation still requires initial seats; intentional increases use
 `POST /api/events/{id}/add-seats`. No database migration is needed.
-Send the `revision` from the original detail GET as the `Event-Revision` header.
-A missing revision returns `428`. If another editor changed the event, `412`
+The web editor sends the original detail GET's `revision` as `Event-Revision`.
+Direct clients may omit it for an unconditional edit that can overwrite changes.
+With the header, if another editor changed the event, `412`
 leaves the saved details intact. Reload and reconcile the draft before retrying.
 See [event update documentation](docs/api/events.md#put-apieventsid) for the
 request, response, authorization rules, and errors.
@@ -257,8 +258,9 @@ the request, validation, errors, and retry behavior.
 ## Event booking
 
 `POST /api/events/{id}/book` accepts `{"tickets": 2}` with a user's bearer token.
-Send `Event-Revision` from the detail GET the customer reviewed. A missing
-revision returns `428`. If the details changed, `409` requires a fresh review
+Without `Event-Revision`, the booking uses the current price under the event lock.
+The web checkout sends the revision the customer reviewed. With this optional
+header, a change to event details returns `409` and requires a fresh review
 and confirmation. Reuse the original revision and key on uncertain retries.
 A successful request returns `201` with a confirmed booking and reduces available seats atomically.
 Past/started events and insufficient seats return `409`. The user and total price

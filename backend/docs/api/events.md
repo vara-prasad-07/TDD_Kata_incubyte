@@ -129,7 +129,9 @@ sold-out and available filters apply to upcoming events only.
 **Authentication:** Requires `Authorization: Bearer <access_token>` for an
 existing user. Both regular users and admins can search.
 
-**Request:** No body. All query parameters are optional.
+**Request:** No body. All query parameters are optional. Unknown query names
+return `422` with the offending parameter in `detail[].loc`. For example,
+`min_prce` is rejected. Use `min_price` instead.
 
 | Parameter | Meaning / validation |
 | --- | --- |
@@ -211,7 +213,7 @@ curl 'http://localhost:8000/api/events/1' \
 ```
 
 Save the `revision` from this response alongside the displayed details. Send it
-unchanged in the `Event-Revision` request header for a booking or PUT. It covers
+unchanged in the optional `Event-Revision` header to guard a booking or PUT. It covers
 the event ID and all six editable fields. Inventory changes alone preserve it.
 
 **Business rules:** Lookup uses the event ID. Past, started, and sold-out events
@@ -406,8 +408,10 @@ All six detail fields are required: `event_code`, `name`, `venue`, `category`,
 trimming rules as [event creation](#post-apievents). Omitting a detail field
 returns `422`. `seats_available` is not accepted in this request.
 
-For `PUT /api/events/1`, send `Event-Revision: <revision from GET /api/events/1>`
-with the following body. Keep the original revision for the lifetime of the draft.
+For `PUT /api/events/1`, the body below is sufficient with admin authentication.
+To prevent lost edits, also send `Event-Revision: <revision from GET /api/events/1>`.
+Keep the original revision for the lifetime of the draft. Without the header,
+the update can replace changes made since the editor loaded the event.
 
 ```json
 {
@@ -453,7 +457,7 @@ Keep initial seats in POST creation requests. Use `POST /api/events/{id}/add-sea
 with a positive increment to intentionally add inventory; do not copy the whole
 GET response into PUT. This change requires no database migration.
 
-The server compares the original revision with the locked event before saving.
+When supplied, the server compares the revision with the locked event before saving.
 On conflict, keep the draft, fetch the latest details and reconcile the changes.
 Automatically retrying the old draft with a fresh revision can lose edits.
 
@@ -465,7 +469,6 @@ Automatically retrying the old draft with a fresh revision can lose edits.
 | `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
 | `404 Not Found` | No event has the requested ID: `{"detail": "Event not found."}` |
 | `412 Precondition Failed` | The event changed since the editor loaded it. |
-| `428 Precondition Required` | Supply the original `Event-Revision` header. |
 | `409 Conflict` | Another event uses the requested code: `{"detail": "Event code already exists."}` |
 | `422 Unprocessable Entity` | Invalid/nonpositive path ID, missing/invalid body fields, extra fields, or malformed JSON. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
