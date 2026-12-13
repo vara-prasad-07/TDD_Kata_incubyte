@@ -680,12 +680,53 @@ dialog::backdrop {
 dialog p {
   margin: 16px 0 26px;
 }
+/* Give route loaders the remaining space below the title and controls. */
+:is(.page, .desk):has(> .pageLoader),
+.page:has(> .narrow > .pageLoader),
+.page > .narrow:has(> .pageLoader) {
+  display: flex;
+  flex-direction: column;
+}
+.page > .narrow:has(> .pageLoader) {
+  flex: 1;
+  width: 100%;
+}
+.page:has(> .pageLoader) > .back {
+  align-self: flex-start;
+}
 .pageLoader {
   display: grid;
   place-items: center;
-  margin: 5vh auto;
+  min-height: 96px;
   padding: 0;
   background: transparent;
+}
+.ticketLoader {
+  width: 56px;
+  aspect-ratio: 7 / 6;
+}
+:is(#root, .page, .desk, .page > .narrow) > .pageLoader {
+  flex: 1;
+}
+:is(#root, .page, .desk, .page > .narrow) > .pageLoader .ticketLoader {
+  width: clamp(64px, 9vw, 84px);
+}
+.actionLoader,
+.actionLoader > .invisible {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+.actionLoader {
+  position: relative;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+}
+.actionLoader .ticketLoader {
+  position: absolute;
+  width: 35px;
 }
 .center {
   text-align: center;

@@ -4,13 +4,12 @@ import {
   ChevronRight,
   CircleCheck,
   Clock3,
-  LoaderCircle,
   LogOut,
   ShieldCheck,
   Ticket,
   TicketX,
 } from "lucide-react";
-import { api, Load, useAction } from "./api";
+import { api, ActionLabel, Load, useAction } from "./api";
 import { Password } from "./Password";
 import "./profile.css";
 
@@ -79,16 +78,12 @@ function PasswordForm({ onCancel, onUpdated }) {
       {error}
       <div className="flex flex-wrap gap-3">
         <button className="primary" disabled={busy}>
-          {busy ? (
-            <span className="progressLabel" role="status">
-              <LoaderCircle className="motion-safe:animate-spin" />
-              {current ? "Updating password…" : "Verifying password…"}
-            </span>
-          ) : current ? (
-            "Update password"
-          ) : (
-            "Verify password"
-          )}
+          <ActionLabel
+            busy={busy}
+            message={current ? "Updating password…" : "Verifying password…"}
+          >
+            {current ? "Update password" : "Verify password"}
+          </ActionLabel>
         </button>
         <button
           type="button"

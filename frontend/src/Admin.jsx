@@ -4,7 +4,7 @@ import { Pager } from "./Pager";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { api, Load, useAction, useInventoryPost } from "./api";
+import { api, ActionLabel, Load, useAction, useInventoryPost } from "./api";
 import { money, when } from "./events";
 import { Meta } from "./Explore";
 import { Confirm } from "./Bookings";
@@ -89,7 +89,12 @@ export function Editor({ event, onClose }) {
               disabled={busy || stale || picture.loading || !!picture.error}
               className="primary"
             >
-              {event ? "Save changes" : "Create event"}
+              <ActionLabel
+                busy={busy || picture.loading}
+                message={picture.loading ? "Reading image" : "Saving event"}
+              >
+                {event ? "Save changes" : "Create event"}
+              </ActionLabel>
             </button>
             <button
               type="button"
@@ -252,7 +257,9 @@ function Controls({ event, refresh, userId }) {
             placeholder="Seats"
           />
           <button className="primary" disabled={busy}>
-            Add seats
+            <ActionLabel busy={busy} message="Adding seats">
+              Add seats
+            </ActionLabel>
           </button>
         </form>
       </div>

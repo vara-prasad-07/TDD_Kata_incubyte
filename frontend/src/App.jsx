@@ -16,7 +16,7 @@ import {
   Compass,
   Settings2,
 } from "lucide-react";
-import { api, Load, useAction } from "./api";
+import { api, ActionLabel, Load, useAction } from "./api";
 import { Explore, Detail } from "./Explore";
 import { History, Receipt } from "./Bookings";
 import { Profile } from "./Profile";
@@ -149,8 +149,10 @@ function Auth({ onLogin, expired }) {
                 <p role="alert">Session expired. Please sign in again.</p>
               ))}
             <button className="primary" disabled={busy}>
-              {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
-              <ArrowRight />
+              <ActionLabel busy={busy}>
+                {signup ? "Create account" : "Sign in"}
+                <ArrowRight />
+              </ActionLabel>
             </button>
           </form>
           <div className="switch">

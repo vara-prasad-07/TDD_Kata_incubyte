@@ -13,7 +13,6 @@
 .accountPanel h2,
 .activity a,
 .passwordDone,
-.progressLabel,
 .verified {
   display: flex;
   align-items: center;

@@ -8,7 +8,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { CircleCheck, Ticket, CircleX, Copy } from "lucide-react";
-import { api, Load, useAction } from "./api";
+import { api, ActionLabel, Load, useAction } from "./api";
 import { past, poster, money, when } from "./events";
 import { BookingProgress } from "./BookingProgress";
 import "./tickets.css";
@@ -44,7 +44,7 @@ export function Confirm({ title, children, onConfirm, pending }) {
               })
             }
           >
-            {busy ? "Please waitâ€¦" : title}
+            <ActionLabel busy={busy}>{title}</ActionLabel>
           </button>
         </div>
       </dialog>

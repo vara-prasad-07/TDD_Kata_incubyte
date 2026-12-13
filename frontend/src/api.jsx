@@ -47,6 +47,21 @@ export async function api(
     { status: res.status },
   );
 }
+function TicketLoader({ label = "Loading" }) {
+  return <img className="ticketLoader" src="/irl-loader.svg" alt={label} />;
+}
+
+export function ActionLabel({ busy, children, message = "Loading" }) {
+  if (!busy) return children;
+  return (
+    <span className="actionLoader" role="status">
+      <span className="invisible">{children}</span>
+      <TicketLoader label="" />
+      <span className="sr-only">{message}</span>
+    </span>
+  );
+}
+
 export function Load({ path, children, fallback }) {
   const [retry, setRetry] = useState(0);
   const [state, set] = useState({});
@@ -68,7 +83,7 @@ export function Load({ path, children, fallback }) {
     return (
       fallback ?? (
         <div className="pageLoader" role="status">
-          <img src="/irl-loader.svg" alt="Loading" width="112" height="96" />
+          <TicketLoader />
         </div>
       )
     );

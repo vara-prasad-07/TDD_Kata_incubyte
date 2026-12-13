@@ -372,7 +372,11 @@
 }
 @media (max-width: 1000px) {
   .workspace {
-    display: block;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk {
+    flex: 1;
   }
   .rail {
     height: auto;
