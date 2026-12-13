@@ -1,6 +1,8 @@
 """Optional browser integration check. See frontend/README.md."""
 
-import threading, uvicorn, secrets
+import secrets
+import threading
+import uvicorn
 from pathlib import Path
 from app.models import User
 from app.services.auth import password_hasher
