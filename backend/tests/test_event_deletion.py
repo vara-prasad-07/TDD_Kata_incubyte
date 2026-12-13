@@ -2,11 +2,29 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from unittest.mock import Mock
 
 import pytest
+from psycopg.errors import ForeignKeyViolation, RestrictViolation
+from sqlalchemy.exc import IntegrityError
 
 from app.models import Booking, BookingStatus, Event, User
 from app.security import create_access_token, get_jwt_settings
+from app.services.event import EventHasBookingsError, delete_event
+
+
+@pytest.mark.parametrize("violation", [ForeignKeyViolation, RestrictViolation])
+@pytest.mark.parametrize("constraint", ["bookings_event_id_fkey", "other_fkey"])
+def test_delete_translates_only_booking_constraint_errors(violation, constraint):
+    session = Mock()
+    cause = Mock(spec=violation)
+    cause.diag.constraint_name = constraint
+    session.commit.side_effect = IntegrityError("DELETE", {}, cause)
+
+    expected = EventHasBookingsError if constraint == "bookings_event_id_fkey" else IntegrityError
+    with pytest.raises(expected):
+        delete_event(session, 1)
+    session.rollback.assert_called_once()
 
 
 @pytest.fixture
