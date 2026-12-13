@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.models import Booking, BookingStatus, Event, User
 from app.security import create_access_token, get_jwt_settings
@@ -92,7 +92,7 @@ def test_summary_uses_ticket_quantities_stored_totals_and_current_seats(summary_
     assert "customer" not in response.text
     with sessions() as session:
         assert session.get(Event, event_id).seats_available == seats
-        bookings = list(session.query(Booking).filter(Booking.event_id == event_id))
+        bookings = list(session.scalars(select(Booking).where(Booking.event_id == event_id)))
         assert sorted((booking.tickets, booking.total_price, booking.status.value)
                       for booking in bookings) == [
             (2, Decimal("19.95"), "confirmed"), (4, Decimal("100.00"), "cancelled"),
@@ -139,7 +139,9 @@ def test_summary_supports_totals_larger_than_one_booking(summary_api):
 def test_summary_reflects_booking_cancellation_and_seat_additions(summary_api):
     client, _, headers, _, customer_id, event_id = summary_api
     path = f"/api/admin/events/{event_id}/summary"
-    assert client.get(path, headers=headers).json()["confirmed_booking_value"] == "20.05"
+    initial = client.get(path, headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["confirmed_booking_value"] == "20.05"
     token = create_access_token(customer_id, get_jwt_settings())
     own_headers = {"Authorization": f"Bearer {token}"}
     bookings = client.get("/api/bookings/me", headers=own_headers)

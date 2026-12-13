@@ -5,6 +5,71 @@ For an admin's paginated event booking list and status filters, see
 
 [API index](../API.md) ? [Common errors](../API.md#common-errors)
 
+## GET /api/admin/events/{id}/summary
+
+**Purpose:** Report ticket quantities, current available seats, and confirmed
+booking value for one event.
+
+**Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
+for an existing user whose current database role is admin. Role changes take
+effect on the next request with the same token. Regular users cannot access the
+summary, including users who have booked the event.
+
+**Request:** Positive integer event `id` in the path. No body or supported query
+parameters. The summary always includes all bookings for the event.
+
+```sh
+curl 'http://localhost:8000/api/admin/events/3/summary' \
+  --header 'Authorization: Bearer <admin_access_token>'
+```
+
+**Success - 200 OK:**
+
+```json
+{
+  "event_id": 3,
+  "confirmed_tickets": 7,
+  "cancelled_tickets": 4,
+  "seats_available": 13,
+  "confirmed_booking_value": "20.05"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `event_id` | Requested event's ID. |
+| `confirmed_tickets` | Sum of `tickets` for bookings currently marked `confirmed`. This counts tickets, not bookings. |
+| `cancelled_tickets` | Sum of `tickets` for bookings currently marked `cancelled`. |
+| `seats_available` | Current event inventory, including changes from bookings, cancellation, admin updates, and seat additions. |
+| `confirmed_booking_value` | Sum of stored `total_price` for confirmed bookings, returned as a decimal string. Cancelled bookings are excluded. |
+
+**Business rules:**
+
+- Booking value does not establish collected revenue: this application does not
+  track payments, collection, or refunds. Use the label **confirmed booking value**
+  in reports and screens.
+- Current ticket prices do not recalculate stored booking totals. Free confirmed
+  bookings contribute tickets and a zero booking value.
+- Only the requested event contributes to the summary. Past and sold-out events
+  remain reportable, and no customer information is returned.
+- An existing event without bookings returns zero ticket totals and `"0.00"`
+  booking value, preserving its current available-seat count. An event with only
+  cancelled bookings has zero confirmed tickets and confirmed booking value.
+- Aggregates can exceed the supported quantity or value of one booking. Decimal
+  arithmetic preserves monetary precision.
+- The database computes all figures in one statement for a consistent snapshot,
+  without modifying bookings or inventory. Later requests reflect committed changes.
+
+**Errors:**
+
+| Status | Reason / response |
+| --- | --- |
+| `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Authenticated user is not currently an admin: `{"detail": "Admin access required."}` |
+| `404 Not Found` | Event does not exist: `{"detail": "Event not found."}` |
+| `422 Unprocessable Entity` | Noninteger, zero, or negative event ID. Uses the [common validation error format](../API.md#common-errors). |
+| `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
 ## GET /api/events
 
 To book tickets for an event, see

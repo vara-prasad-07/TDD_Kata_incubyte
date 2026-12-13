@@ -6,6 +6,9 @@
 
 **Purpose:** View an event's bookings with pagination and optional status filtering.
 
+For ticket totals, current seats, and confirmed booking value, see the
+[admin event summary](events.md#get-apiadmineventsidsummary).
+
 **Authentication and authorization:** Requires `Authorization: Bearer <access_token>`
 for an existing user whose current database role is admin. Demotion takes effect
 on the next request with the same token. Regular users cannot access this listing,

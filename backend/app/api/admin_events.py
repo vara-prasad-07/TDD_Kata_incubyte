@@ -1,19 +1,17 @@
 """Admin-only event booking queries."""
 
 from typing import Annotated
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin
 from app.db.session import get_db
-from app.models import Booking, BookingStatus, Event
+from app.models import BookingStatus
 from app.schemas.booking import EventBookingsPage
 from app.schemas.event import EventSummaryResponse
 from app.services.booking import get_event_bookings
-from app.services.event import EventNotFoundError
+from app.services.event import EventNotFoundError, get_event_summary
 
 
 router = APIRouter(prefix="/api/admin/events", tags=["admin events"])
@@ -34,27 +32,12 @@ def event_summary(
     event_id: Annotated[int, Path(alias="id", gt=0)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    confirmed = Booking.status == BookingStatus.CONFIRMED
-    cancelled = Booking.status == BookingStatus.CANCELLED
-    statement = (
-        select(
-            Event.id.label("event_id"),
-            Event.seats_available,
-            func.coalesce(func.sum(Booking.tickets).filter(confirmed), 0).label("confirmed_tickets"),
-            func.coalesce(func.sum(Booking.tickets).filter(cancelled), 0).label("cancelled_tickets"),
-            func.coalesce(func.sum(Booking.total_price).filter(confirmed), Decimal("0.00"))
-            .label("confirmed_booking_value"),
-        )
-        .outerjoin(Booking, Booking.event_id == Event.id)
-        .where(Event.id == event_id)
-        .group_by(Event.id, Event.seats_available)
-    )
-    summary = session.execute(statement).mappings().one_or_none()
-    if summary is None:
+    try:
+        return get_event_summary(session, event_id)
+    except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
-        )
-    return summary
+        ) from None
 
 
 @router.get(

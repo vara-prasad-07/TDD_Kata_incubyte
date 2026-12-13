@@ -24,6 +24,7 @@ authentication requirements, responses, and business rules.
 | [Booking confirmation](api/bookings.md#get-apibookingsid) | `GET /api/bookings/{id}` | Booking owner bearer token |
 | [Cancel booking](api/bookings.md#post-apibookingsidcancel) | `POST /api/bookings/{id}/cancel` | Booking owner bearer token |
 | [Event bookings](api/bookings.md#get-apiadmineventsidbookings) | `GET /api/admin/events/{id}/bookings` | Admin bearer token |
+| [Event summary](api/events.md#get-apiadmineventsidsummary) | `GET /api/admin/events/{id}/summary` | Admin bearer token |
 
 Add future endpoints to their feature file and this index.
 

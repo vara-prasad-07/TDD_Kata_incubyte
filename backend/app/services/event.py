@@ -1,6 +1,7 @@
 """Event queries and transactional writes."""
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from psycopg.errors import RestrictViolation, UniqueViolation
 
@@ -8,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Event
+from app.models import Booking, BookingStatus, Event
 from app.schemas.event import EventCreate, EventSearch
 
 
@@ -34,6 +35,31 @@ def get_event(session: Session, event_id: int) -> Event:
     if event is None:
         raise EventNotFoundError
     return event
+
+
+def get_event_summary(session: Session, event_id: int) -> dict[str, int | Decimal]:
+    """Aggregate bookings and inventory in one database snapshot."""
+    confirmed = Booking.status == BookingStatus.CONFIRMED
+    cancelled = Booking.status == BookingStatus.CANCELLED
+    statement = (
+        select(
+            Event.id.label("event_id"),
+            Event.seats_available,
+            func.coalesce(func.sum(Booking.tickets).filter(confirmed), 0)
+            .label("confirmed_tickets"),
+            func.coalesce(func.sum(Booking.tickets).filter(cancelled), 0)
+            .label("cancelled_tickets"),
+            func.coalesce(func.sum(Booking.total_price).filter(confirmed), Decimal("0.00"))
+            .label("confirmed_booking_value"),
+        )
+        .outerjoin(Booking, Booking.event_id == Event.id)
+        .where(Event.id == event_id)
+        .group_by(Event.id, Event.seats_available)
+    )
+    summary = session.execute(statement).mappings().one_or_none()
+    if summary is None:
+        raise EventNotFoundError
+    return dict(summary)
 
 
 def get_upcoming_events(session: Session) -> list[Event]:

@@ -1,4 +1,4 @@
-"""Event write and search inputs, and the shared event response."""
+"""Event inputs, shared event responses, and admin summary output."""
 
 from datetime import datetime
 from decimal import Decimal

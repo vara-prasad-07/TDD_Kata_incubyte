@@ -267,6 +267,19 @@ in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
 stored values. `create_all` does not update an existing column. Fresh databases
 created from the current models already have the new precision.
 
+## Admin event summary
+
+`GET /api/admin/events/{id}/summary` requires a current admin bearer token and
+returns `event_id`, `confirmed_tickets`, `cancelled_tickets`, `seats_available`,
+and `confirmed_booking_value`. Ticket totals sum quantities by current booking
+status. Confirmed booking value sums stored confirmed booking totals as a decimal
+string, independently of current ticket prices. It must not be presented as
+collected revenue: payments and refunds are not tracked.
+The summary includes past and sold-out events, returns zero aggregates for an
+event without bookings, and returns `404` for a missing event. All figures come
+from one database statement. See the [event summary reference](docs/api/events.md#get-apiadmineventsidsummary)
+for field meanings, examples, and errors.
+
 ## Admin event bookings
 
 `GET /api/admin/events/{id}/bookings` requires a current admin bearer token and
@@ -468,3 +481,13 @@ counts, empty and out-of-range pages, missing events, and invalid parameters.
 The query limits bookings in PostgreSQL and loads customer IDs/emails with the
 page, avoiding a separate customer query for every booking.
 After refactoring, the full PostgreSQL suite passed: **368 tests**.
+For admin event summaries, Codex followed red-green-refactor in separate commits:
+19 failing HTTP cases, an admin-only aggregate endpoint, then extraction into
+the event service and documentation. Tests cover ticket quantities by status,
+exact stored booking totals, cross-event isolation, past/sold-out events,
+empty/cancelled-only/free bookings, large aggregates, current admin permissions,
+deleted accounts, invalid/missing IDs, and updated figures after cancellation
+and seat additions. One aggregate statement reads inventory and booking totals
+from the same database snapshot. The response and docs use confirmed booking
+value because the application has no payment collection records.
+After refactoring, the full PostgreSQL suite passed: **387 tests**.
