@@ -1,4 +1,4 @@
-"""Public authentication endpoints."""
+"""Public authentication and authenticated current-account endpoints."""
 
 from typing import Annotated
 
@@ -6,13 +6,33 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.api.dependencies import get_jwt_config
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.api.dependencies import get_current_user, get_jwt_config
+from app.models import User
+from app.schemas.auth import (
+    CurrentUserResponse, LoginRequest, RegisterRequest, TokenResponse, UserResponse,
+)
 from app.security import JwtSettings, create_access_token
 from app.services.auth import EmailAlreadyRegisteredError, authenticate_user, register_user
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.get(
+    "/me",
+    response_model=CurrentUserResponse,
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def current_account(
+    user: Annotated[User, Depends(get_current_user)],
+    response: Response,
+):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return user
 
 
 @router.post(
