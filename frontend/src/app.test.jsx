@@ -884,3 +884,88 @@ it.each([undefined, "/api/events/1/image/randomkey"])(
     else expect(background).toBe("none");
   },
 );
+
+it("opens personal cancellations from the profile icon", async () => {
+  const history = {
+    ...page([]),
+    counts: { upcoming: 2, past: 3, cancelled: 1 },
+  };
+  const user = start("/events/1", {
+    "/api/events/1": event,
+    "/api/bookings/me?group=upcoming&page=1": history,
+    "/api/bookings/me?group=cancelled&page=1": {
+      ...history,
+      items: [{ event, id: 7, tickets: 1, total_price: "10.15" }],
+    },
+  });
+  await user.click(await screen.findByRole("link", { name: "My profile" }));
+  expect(screen.getByText("me@example.com")).toBeTruthy();
+  await user.click(
+    await screen.findByRole("link", { name: /My cancellations/ }),
+  );
+  expect(
+    (await screen.findByText("Cancelled (1)")).getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.getByText("After Hours")).toBeTruthy();
+});
+it.each([true, false])(
+  "verifies and updates the profile password for admin=%s",
+  async (isAdmin) => {
+    const user = start(isAdmin ? "/admin/new" : "/events/1", {
+      "/api/auth/me": { ...admin, is_admin: isAdmin },
+      "/api/events/1": event,
+      "/api/bookings/me?group=upcoming&page=1": {
+        ...page([]),
+        counts: { upcoming: 0, past: 0, cancelled: 0 },
+      },
+    });
+    await user.click(await screen.findByRole("link", { name: "My profile" }));
+    await user.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    const current = screen.getByLabelText("Current password");
+    await user.type(current, "old-password");
+    fetch.mockResolvedValueOnce(
+      Response.json(
+        { detail: "Current password is incorrect." },
+        { status: 400 },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Verify password" }));
+    await screen.findByText("Current password is incorrect.");
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await user.click(screen.getByRole("button", { name: "Verify password" }));
+    expect(fetch.mock.calls.at(-1)[0]).toBe("/api/auth/password/verify");
+    await user.type(
+      await screen.findByLabelText("New password"),
+      "new-password",
+    );
+    const confirm = screen.getByLabelText("Confirm new password");
+    await user.type(confirm, "different");
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    await screen.findByText("Passwords do not match.");
+    await user.clear(confirm);
+    await user.type(confirm, "new-password");
+    let finish;
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    expect(screen.getByText(/Updating password/)).toBeTruthy();
+    const [url, opts] = fetch.mock.calls.at(-1);
+    expect(url).toBe("/api/auth/password");
+    expect(opts.method).toBe("PUT");
+    expect(JSON.parse(opts.body)).toEqual({
+      current_password: "old-password",
+      new_password: "new-password",
+      confirm_password: "new-password",
+    });
+    await act(async () => finish(Response.json({ access_token: "fresh" })));
+    await screen.findByText("Password updated");
+    expect(sessionStorage.getItem("irl")).toBe("fresh");
+    expect(screen.queryByLabelText("New password")).toBeNull();
+  },
+);

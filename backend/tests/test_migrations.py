@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import inspect, text
 
-from app.models import Booking, Event
+from app.models import Booking, Event, User
 from migrate import upgrade
 from app.security import create_access_token, get_jwt_settings
 
@@ -119,3 +119,11 @@ def test_upgrade_adds_optional_image_storage(legacy_api):
     with sessions() as session:
         event = session.get(Event, 1)
         assert event.image_key is None and event.image_data is None
+
+
+def test_existing_accounts_start_with_initial_session_version(legacy_api):
+    _, sessions, engine, schema, _ = legacy_api
+    upgrade(engine, schema)
+    upgrade(engine, schema)
+    with sessions() as session:
+        assert session.get(User, 1).session_version == 0
