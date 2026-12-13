@@ -485,3 +485,44 @@ it("uses a new key when the customer changes quantity after a timeout", async ()
     .map(([, options]) => options.headers["Idempotency-Key"]);
   expect(new Set(keys).size).toBe(2);
 });
+it.each([
+  ["1.0", 1, "$10.15"],
+  ["1e1", 10, "$101.50"],
+])(
+  "checks out quantity %s as a whole ticket count",
+  async (input, tickets, amount) => {
+    const user = start("/events/1", {
+      "/api/events/1": { ...event, seats_available: 10 },
+    });
+    const quantity = await screen.findByLabelText("Quantity");
+    fireEvent.change(quantity, { target: { value: input } });
+    expect(
+      screen.getByText("Total").closest(".perforation").querySelector("strong")
+        .textContent,
+    ).toBe(amount);
+    fetch.mockRejectedValueOnce(Error("offline"));
+    await user.click(screen.getByText("Confirm booking"));
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/events/1/book",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ tickets }),
+      }),
+    );
+  },
+);
+it("keeps checkout usable after invalid quantities and blocks invalid submits", async () => {
+  start("/events/1", { "/api/events/1": event });
+  const quantity = await screen.findByLabelText("Quantity");
+  const confirm = screen.getByText("Confirm booking");
+  for (const value of ["", "0", "-1", "1.5", "3"]) {
+    fireEvent.change(quantity, { target: { value } });
+    expect(confirm.disabled).toBe(true);
+    expect(screen.getByRole("alert").textContent).toContain("whole number");
+    fireEvent.submit(quantity.form);
+  }
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/book"))).toBe(false);
+  fireEvent.change(quantity, { target: { value: "2" } });
+  expect(confirm.disabled).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
