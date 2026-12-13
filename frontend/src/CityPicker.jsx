@@ -48,20 +48,22 @@ function Choices({ city, choose, close }) {
     };
   }, []);
   const query = text.trim();
-  const names = [
-    ...new Set([...cities, ...active, city].filter(Boolean)),
-  ].sort();
+  const distinct = new Map();
+  for (const name of [city, ...active, ...cities]) {
+    if (name) distinct.set(name.toLowerCase(), name);
+  }
+  const names = [...distinct.values()].sort();
   const matches = names.filter((name) => matchesCity(name, query));
   function option(name) {
     return (
       <button
         type="button"
         key={name}
-        aria-pressed={city === name}
+        aria-pressed={city?.toLowerCase() === name.toLowerCase()}
         onClick={() => choose(name)}
       >
         {name}
-        {city === name && <Check />}
+        {city?.toLowerCase() === name.toLowerCase() && <Check />}
       </button>
     );
   }

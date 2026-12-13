@@ -167,6 +167,7 @@ function Auth({ onLogin, expired }) {
 }
 function SignedIn({ user, logout, welcoming }) {
   const [city, remember] = useCity(user.id);
+  const catalog = <Explore city={city} onAllCities={() => remember("")} />;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   if (user.is_admin && pathname === "/")
@@ -231,8 +232,8 @@ function SignedIn({ user, logout, welcoming }) {
       </header>
       <main className="wrap page">
         <Routes>
-          <Route path="/" element={<Explore city={city} />} />
-          <Route path="/explore" element={<Explore city={city} />} />
+          <Route path="/" element={catalog} />
+          <Route path="/explore" element={catalog} />
           <Route path="/events/:id" element={<Detail userId={user.id} />} />
           <Route
             path="/profile"

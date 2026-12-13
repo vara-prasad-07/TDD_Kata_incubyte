@@ -205,7 +205,7 @@ function Card({ event }) {
     </article>
   );
 }
-function Results({ city, data, filtered, sort, setSort, onPage }) {
+function Results({ city, onAllCities, data, filtered, sort, setSort, onPage }) {
   useClock();
   const events = data.items;
   return (
@@ -239,14 +239,15 @@ function Results({ city, data, filtered, sort, setSort, onPage }) {
             {filtered ? "No matching events" : "No upcoming events"}
             {city && " in " + city}
           </h3>
-          {filtered ? (
-            <Link to="/explore">Clear filters</Link>
+          {filtered && <Link to="/explore">Clear filters</Link>}
+          {city ? (
+            <div className="mt-4">
+              <Link className="outlineBtn" to="/explore" onClick={onAllCities}>
+                Browse all cities
+              </Link>
+            </div>
           ) : (
-            <p>
-              {city
-                ? "Choose a different city or browse All cities."
-                : "Check back for new dates."}
-            </p>
+            !filtered && <p>Check back for new dates.</p>
           )}
         </div>
       )}
@@ -254,7 +255,7 @@ function Results({ city, data, filtered, sort, setSort, onPage }) {
     </>
   );
 }
-function Catalog({ categories, city }) {
+function Catalog({ categories, city, onAllCities }) {
   const [params, set] = useSearchParams();
   const fields = Object.fromEntries(
     [...params].filter(([key]) =>
@@ -375,7 +376,7 @@ function Catalog({ categories, city }) {
         <div className="chips">
           {filtered && (
             <button type="button" onClick={() => set({})}>
-              Clear all ï¿½
+              Clear filters
             </button>
           )}
           {["", ...categories].map((c) => (
@@ -408,6 +409,7 @@ function Catalog({ categories, city }) {
               )}
               {!filtered && form}
               <Results
+                onAllCities={onAllCities}
                 city={city}
                 data={data}
                 filtered={filtered}
@@ -422,14 +424,20 @@ function Catalog({ categories, city }) {
     </>
   );
 }
-export function Explore({ city }) {
+export function Explore({ city, onAllCities }) {
   return (
     <Load
       path={
         "/events/categories" + (city ? "?city=" + encodeURIComponent(city) : "")
       }
     >
-      {(categories) => <Catalog categories={categories} city={city} />}
+      {(categories) => (
+        <Catalog
+          categories={categories}
+          city={city}
+          onAllCities={onAllCities}
+        />
+      )}
     </Load>
   );
 }

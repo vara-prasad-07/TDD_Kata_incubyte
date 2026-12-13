@@ -1044,3 +1044,20 @@ it("offers Indian metro cities in the event editor", async () => {
     ]),
   );
 });
+
+it("offers one entry per city and a way out of empty locations", async () => {
+  const user = start("/explore", {
+    "/api/events/cities": ["mumbai", "Mumbai", "Kakinada"],
+    "/api/events/categories": [],
+    "/api/events?page=1": page([event]),
+    "/api/events/categories?city=Kakinada": [],
+    "/api/events?city=Kakinada&page=1": page([]),
+  });
+  const option = await screen.findByRole("button", { name: "Kakinada" });
+  expect(screen.getAllByRole("button", { name: /^mumbai$/i })).toHaveLength(1);
+  await user.click(option);
+  await user.click(
+    await screen.findByRole("link", { name: "Browse all cities" }),
+  );
+  await screen.findAllByText("After Hours");
+});
