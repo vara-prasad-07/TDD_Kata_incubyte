@@ -89,42 +89,77 @@ export function Load({ path, children, fallback }) {
     );
   return children(state.data);
 }
+// A reload may interrupt fetch after PostgreSQL has already committed the write.
+function readPending(storageKey) {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(storageKey) ?? "{}");
+    if (
+      pending &&
+      Object.entries(pending).every(
+        ([body, item]) => item?.key && JSON.stringify(item.data) === body,
+      )
+    )
+      return pending;
+  } catch {
+    // An unreadable key must not silently become a new booking.
+  }
+  throw Error(
+    "Could not read the previous request. Check your bookings or inventory before trying again.",
+  );
+}
+
 export function useInventoryPost(userId, path) {
   const storageKey = "irl:pending:" + userId + ":" + path;
-  function read() {
-    return JSON.parse(sessionStorage.getItem(storageKey) ?? "{}");
-  }
-  const [pending, setPending] = useState(read);
+  const [pending, setPending] = useState(() => {
+    try {
+      return readPending(storageKey);
+    } catch {
+      return {};
+    }
+  });
+
   function save(requests) {
     if (Object.keys(requests).length)
       sessionStorage.setItem(storageKey, JSON.stringify(requests));
     else sessionStorage.removeItem(storageKey);
     setPending(requests);
   }
+
+  function finish(request, key) {
+    // A response can arrive after navigation or after another retry resolved.
+    const current = readPending(storageKey);
+    if (current[request]?.key !== key) return;
+    delete current[request];
+    save(current);
+  }
+
   async function post(data, revision) {
+    // Match by quantity within this account and endpoint. A refreshed event
+    // may have a different revision, but a replay must use the original one.
     const request = JSON.stringify(data);
-    const requests = read();
-    const attempt = requests[request] ?? {
-      key: crypto.randomUUID(),
-      data,
-      revision,
-    };
-    save({ ...requests, [request]: attempt });
-    function finish() {
-      const current = read();
-      if (current[request]?.key !== attempt.key) return;
-      delete current[request];
-      save(current);
+    const requests = readPending(storageKey);
+    let attempt = requests[request];
+    if (!attempt) {
+      attempt = { key: crypto.randomUUID(), data, revision };
+      try {
+        save({ ...requests, [request]: attempt });
+      } catch {
+        throw Error(
+          "Could not save retry details in this tab. No request was sent.",
+        );
+      }
     }
     try {
       const result = await api(path, "POST", data, {
         idempotencyKey: attempt.key,
         revision: attempt.revision,
       });
-      finish();
+      finish(request, attempt.key);
       return result;
     } catch (error) {
-      if ([400, 404, 409, 412, 422, 428].includes(error.status)) finish();
+      // Retain uncertain outcomes and allow the same account to sign back in.
+      if ([400, 404, 409, 412, 422, 428].includes(error.status))
+        finish(request, attempt.key);
       throw error;
     }
   }

@@ -288,7 +288,16 @@ Run `python -m pytest -v tests/test_migrations.py` with a separate
 
 The optional `Idempotency-Key` header identifies one action per account across
 both endpoints. Successful responses remain in `idempotency_results` without
-automatic expiry. The web forms retain retry keys while mounted.
+automatic expiry. Before sending a booking or seat addition, the web app saves
+the key, quantity and original booking revision in the current tab's session
+storage. Unresolved attempts survive refresh and sign-in by the same account.
+Retrying the same quantity for the same event and operation reuses the key.
+A different quantity is a separate request. A successful response or definitive
+rejection clears the attempt. A refresh alone never submits a request.
+
+Use the retry button to resolve an uncertain request even if availability or
+price has changed. Closing the tab or clearing its storage loses pending keys.
+Check booking history or seat inventory before starting over in another tab.
 
 ## Admin event summary
 

@@ -391,7 +391,11 @@ export function Explore() {
 function Order({ initial, userId }) {
   useClock();
   const [event, set] = useState(initial);
-  const [quantity, change] = useState("1");
+  const path = "/events/" + event.id;
+  const { post, pending } = useInventoryPost(userId, path + "/book");
+  const [quantity, change] = useState(() =>
+    String(pending.at(-1)?.data.tickets ?? 1),
+  );
   const tickets = Number(quantity);
   const valid =
     Number.isInteger(tickets) &&
@@ -399,8 +403,6 @@ function Order({ initial, userId }) {
     tickets <= event.seats_available;
   const { busy, run, error } = useAction();
   const nav = useNavigate();
-  const path = "/events/" + event.id;
-  const { post, pending } = useInventoryPost(userId, path + "/book");
   function book(e) {
     e.preventDefault();
     if (!valid || closed(event)) return;

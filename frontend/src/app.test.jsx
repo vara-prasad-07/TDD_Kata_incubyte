@@ -665,3 +665,20 @@ it("retires rejected requests across refresh but keeps server failures retryable
   expect(await submit(409)).toBe(key);
   expect(await submit(503)).not.toBe(key);
 });
+
+it("does not send an unprotected booking when retry storage is full", async () => {
+  const user = reopenInventory("/events/1");
+  const button = await screen.findByText("Confirm booking");
+  const write = vi
+    .spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("quota exceeded");
+    });
+  try {
+    await user.click(button);
+    await screen.findByText(/No request was sent/);
+    expect(fetch.mock.calls.some(([url]) => url.endsWith("/book"))).toBe(false);
+  } finally {
+    write.mockRestore();
+  }
+});
