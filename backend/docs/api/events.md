@@ -304,8 +304,13 @@ returns `seats_available: 8`. Other event fields remain unchanged.
   updates, deletion, and other seat additions to prevent lost inventory changes.
 - The increment is committed atomically; a failed transaction leaves inventory
   unchanged.
-- Each successful request adds seats again. There is no idempotency key, so
-  retrying a successful request can add the same number of seats again.
+- Send a fresh `Idempotency-Key` header for each intended action (for example,
+  a UUID). Retry with the same key, account, event, operation and JSON body to
+  receive the original `200` response, even after later changes. Concurrent
+  retries apply the change once. Without this header each POST acts independently.
+- Keys accept 1 to 255 visible ASCII characters without spaces. Invalid keys return
+  `422`. Reusing a successful key for another event, operation or valid payload
+  returns `409`. Failed transactions do not consume keys.
 
 **Errors:**
 

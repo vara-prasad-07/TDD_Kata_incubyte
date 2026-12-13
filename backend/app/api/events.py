@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_admin, get_current_user
@@ -12,21 +12,26 @@ from app.schemas.booking import BookingRequest, BookingResponse
 from app.schemas.event import (
     AddSeatsRequest, EventCreate, EventResponse, EventSearch, EventUpdate,
 )
-from app.services.booking import BookingConflictError, create_booking
+from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
     EventNotFoundError,
     SeatsLimitExceededError,
-    add_seats,
     create_event,
     delete_event,
     get_event,
     get_upcoming_events,
     search_events,
+    stage_seat_addition,
     update_event,
 )
+from app.services.idempotency import IdempotencyConflictError, execute_inventory_change
 
+
+IdempotencyKey = Annotated[
+    str | None, Header(alias="Idempotency-Key", max_length=255, pattern=r"^[!-~]+$")
+]
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -34,26 +39,36 @@ router = APIRouter(prefix="/api/events", tags=["events"])
 @router.post(
     "/{id}/add-seats",
     response_model=EventResponse,
-    dependencies=[Depends(get_current_admin)],
     responses={
         401: {"description": "Missing or invalid authentication token"},
         403: {"description": "Admin access required"},
         404: {"description": "Event not found"},
-        409: {"description": "Available seats would exceed the supported limit"},
+        409: {"description": "Seat limit exceeded or conflicting Idempotency-Key"},
         503: {"description": "Authentication is not configured"},
     },
 )
 def increase_event_seats(
     event_id: Annotated[int, Path(alias="id", gt=0)],
     details: AddSeatsRequest,
+    admin: Annotated[User, Depends(get_current_admin)],
     session: Annotated[Session, Depends(get_db)],
+    key: IdempotencyKey = None,
 ):
     try:
-        return add_seats(session, event_id, details.seats)
+        return execute_inventory_change(
+            session,
+            user_id=admin.id,
+            key=key,
+            request={"action": "add-seats", "event_id": event_id, **details.model_dump()},
+            change=lambda: stage_seat_addition(session, event_id, details.seats),
+            response_model=EventResponse,
+        )
     except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
         ) from None
+    except IdempotencyConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
     except SeatsLimitExceededError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -68,7 +83,7 @@ def increase_event_seats(
     responses={
         401: {"description": "Missing or invalid authentication token"},
         404: {"description": "Event not found"},
-        409: {"description": "Event has started or not enough seats are available"},
+        409: {"description": "Event started, insufficient seats or conflicting Idempotency-Key"},
         503: {"description": "Authentication is not configured"},
     },
 )
@@ -77,14 +92,22 @@ def book_event(
     details: BookingRequest,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db)],
+    key: IdempotencyKey = None,
 ):
     try:
-        return create_booking(session, event_id, user.id, details.tickets)
+        return execute_inventory_change(
+            session,
+            user_id=user.id,
+            key=key,
+            request={"action": "book", "event_id": event_id, **details.model_dump()},
+            change=lambda: stage_booking(session, event_id, user.id, details.tickets),
+            response_model=BookingResponse,
+        )
     except EventNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
         ) from None
-    except BookingConflictError as error:
+    except (BookingConflictError, IdempotencyConflictError) as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(error)
         ) from None

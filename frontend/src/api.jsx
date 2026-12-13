@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
-export async function api(path, method = "GET", data) {
+import { useState, useEffect, useRef } from "react";
+export async function api(path, method = "GET", data, idempotencyKey) {
   const token = sessionStorage.getItem("irl");
   const headers = {};
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (token) headers.Authorization = "Bearer " + token;
   if (data) headers["Content-Type"] = "application/json";
   let res;
@@ -82,11 +83,32 @@ export function Load({ path, children, fallback }) {
     );
   return children(state.data);
 }
+export function useInventoryPost() {
+  // Keep the key across uncertain outcomes while this form is mounted.
+  const pending = useRef(new Map());
+  return async (path, data) => {
+    const request = JSON.stringify([path, data]);
+    const key = pending.current.get(request) ?? crypto.randomUUID();
+    pending.current.set(request, key);
+    try {
+      const result = await api(path, "POST", data, key);
+      pending.current.delete(request);
+      return result;
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500 && error.status !== 408)
+        pending.current.delete(request);
+      throw error;
+    }
+  };
+}
+
 export function useAction() {
+  const running = useRef(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function run(fn) {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError("");
     try {
@@ -94,6 +116,7 @@ export function useAction() {
     } catch (e) {
       setError(e.message);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }

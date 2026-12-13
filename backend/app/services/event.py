@@ -138,10 +138,9 @@ def delete_event(session: Session, event_id: int) -> None:
     _commit_event_changes(session)
 
 
-def add_seats(session: Session, event_id: int, seats: int) -> Event:
+def stage_seat_addition(session: Session, event_id: int, seats: int) -> Event:
     event = _get_event_for_update(session, event_id)
     if event.seats_available + seats > 2_147_483_647:
         raise SeatsLimitExceededError
     event.seats_available += seats
-    _commit_event_changes(session)
     return event

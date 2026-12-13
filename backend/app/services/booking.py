@@ -69,7 +69,7 @@ def _commit_booking_changes(session: Session) -> None:
         raise
 
 
-def create_booking(
+def stage_booking(
     session: Session, event_id: int, user_id: int, tickets: int,
 ) -> Booking:
     event = session.get(Event, event_id, with_for_update=True)
@@ -86,7 +86,6 @@ def create_booking(
     )
     event.seats_available -= tickets
     session.add(booking)
-    _commit_booking_changes(session)
     return booking
 
 

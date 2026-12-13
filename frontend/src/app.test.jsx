@@ -422,3 +422,66 @@ it.each([false, true])(
     expect(document.querySelector(".welcomeScreen")).toBeNull();
   },
 );
+const inventoryForms = [
+  ["/events/1", "Confirm booking", "book"],
+  ["/admin/1", "Add seats", "add-seats"],
+];
+async function openInventoryForm(path, label, action) {
+  const user = start(path, {
+    "/api/auth/me": admin,
+    "/api/events/1": event,
+    "/api/admin/events/1/bookings?page=1": { items: [], total: 0 },
+  });
+  const button = await screen.findByRole("button", { name: label });
+  if (action === "add-seats")
+    await user.type(screen.getByLabelText("Additional seats"), "1");
+  return { user, button };
+}
+it.each(inventoryForms)(
+  "reuses the key after a lost %s response",
+  async (path, label, action) => {
+    const { user, button } = await openInventoryForm(path, label, action);
+    fetch
+      .mockRejectedValueOnce(Error("offline"))
+      .mockRejectedValueOnce(Error("offline"));
+    await user.click(button);
+    await screen.findByText(/Connection lost/);
+    await user.click(button);
+    const keys = fetch.mock.calls
+      .filter(([url]) => url.endsWith("/" + action))
+      .map(([, options]) => options.headers["Idempotency-Key"]);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  },
+);
+it.each(inventoryForms)(
+  "blocks duplicate submissions on %s before React renders the busy state",
+  async (path, label, action) => {
+    const { button } = await openInventoryForm(path, label, action);
+    const form = button.form;
+    fetch.mockImplementation(() => new Promise(() => {}));
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(
+      fetch.mock.calls.filter(([url]) => url.endsWith("/" + action)),
+    ).toHaveLength(1);
+  },
+);
+it("uses a new key when the customer changes quantity after a timeout", async () => {
+  const user = start("/events/1", { "/api/events/1": event });
+  const button = await screen.findByText("Confirm booking");
+  fetch
+    .mockRejectedValueOnce(Error("timeout"))
+    .mockRejectedValueOnce(Error("timeout"));
+  await user.click(button);
+  await screen.findByText(/Connection lost/);
+  await user.click(screen.getByRole("button", { name: "Add ticket" }));
+  await user.click(button);
+  const keys = fetch.mock.calls
+    .filter(([url]) => url.endsWith("/book"))
+    .map(([, options]) => options.headers["Idempotency-Key"]);
+  expect(new Set(keys).size).toBe(2);
+});

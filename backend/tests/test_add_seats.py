@@ -7,24 +7,6 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models import Booking, Event, User
-from app.security import create_access_token, get_jwt_settings
-
-
-@pytest.fixture
-def seats_api(auth_api):
-    client, sessions = auth_api
-    with sessions.begin() as session:
-        admin = User(email="admin@example.com", password_hash="unused", is_admin=True)
-        event = Event(
-            event_code="MORE-SEATS", name="Conference", venue="City Hall",
-            category="conference", starts_at=datetime.now(timezone.utc) + timedelta(days=1),
-            ticket_price="19.95", seats_available=5,
-        )
-        session.add_all([admin, event])
-        session.flush()
-        admin_id, event_id = admin.id, event.id
-    token = create_access_token(admin_id, get_jwt_settings())
-    return client, sessions, {"Authorization": f"Bearer {token}"}, admin_id, event_id
 
 
 @pytest.mark.parametrize("headers", [

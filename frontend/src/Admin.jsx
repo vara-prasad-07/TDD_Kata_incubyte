@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { api, Load, useAction } from "./api";
+import { api, Load, useAction, useInventoryPost } from "./api";
 import { money, photo, when } from "./events";
 import { Meta } from "./Explore";
 import { Confirm } from "./Bookings";
@@ -221,6 +221,7 @@ export function Report({ id }) {
   );
 }
 function Controls({ event, refresh }) {
+  const post = useInventoryPost();
   const [editing, edit] = useState(false);
   const nav = useNavigate();
   const { run, busy, error } = useAction();
@@ -267,7 +268,7 @@ function Controls({ event, refresh }) {
             e.preventDefault();
             const seats = Number(e.currentTarget.elements.seats.value);
             run(async () => {
-              await api("/events/" + event.id + "/add-seats", "POST", {
+              await post("/events/" + event.id + "/add-seats", {
                 seats,
               });
               refresh();

@@ -19,7 +19,7 @@ import {
   Ticket,
   Star,
 } from "lucide-react";
-import { Load, api, useAction } from "./api";
+import { Load, api, useAction, useInventoryPost } from "./api";
 import { money, when, closed, photo, total, searchParams } from "./events";
 
 export function Meta({ event }) {
@@ -389,6 +389,7 @@ export function Explore() {
   return <Load path="/events">{(events) => <Catalog events={events} />}</Load>;
 }
 function Order({ initial }) {
+  const post = useInventoryPost();
   useClock();
   const [event, set] = useState(initial);
   const [count, change] = useState(1);
@@ -399,7 +400,7 @@ function Order({ initial }) {
     e.preventDefault();
     run(async () => {
       try {
-        const booking = await api(path + "/book", "POST", {
+        const booking = await post(path + "/book", {
           tickets: Number(count),
         });
         nav("/bookings/" + booking.id, {

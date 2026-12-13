@@ -299,8 +299,13 @@ derives the user ID, total price, booking time, and status; clients cannot set t
   rolls back both; rejected bookings leave inventory unchanged.
 - Row locking serializes bookings for the same event and coordinates with event
   updates and deletion. Concurrent requests use the remaining seat inventory.
-- Each successful request creates a new booking. There is no idempotency key;
-  retrying a successful request can create another booking if seats remain.
+- Send a fresh `Idempotency-Key` header for each intended action (for example,
+  a UUID). Retry with the same key, account, event, operation and JSON body to
+  receive the original `201` response, even after later changes. Concurrent
+  retries apply the change once. Without this header each POST acts independently.
+- Keys accept 1 to 255 visible ASCII characters without spaces. Invalid keys return
+  `422`. Reusing a successful key for another event, operation or valid payload
+  returns `409`. Failed transactions do not consume keys.
 - Events with bookings cannot be deleted; see [event deletion](events.md#delete-apieventsid).
 
 **Errors:**

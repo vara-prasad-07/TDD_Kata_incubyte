@@ -2,6 +2,7 @@
 
 from .booking import Booking, BookingStatus
 from .event import Event
+from .idempotency import IdempotencyResult
 from .user import User
 
-__all__ = ["User", "Event", "Booking", "BookingStatus"]
+__all__ = ["User", "Event", "Booking", "BookingStatus", "IdempotencyResult"]

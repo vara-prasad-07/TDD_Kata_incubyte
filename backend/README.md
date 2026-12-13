@@ -273,6 +273,20 @@ in the shell or provide `-h`, `-U`, and `-d` explicitly. The migration widens
 stored values. `create_all` does not update an existing column. Fresh databases
 created from the current models already have the new precision.
 
+## Retry protection for bookings and seat additions
+
+Before deploying to an existing database, run the following from `backend/`
+with psql connected to the application database. Fresh databases created with
+`Base.metadata.create_all` already include this table.
+
+```powershell
+psql -v ON_ERROR_STOP=1 -f migrations/002_idempotency_results.sql
+```
+
+The optional `Idempotency-Key` header identifies one action per account across
+both endpoints. Successful responses remain in `idempotency_results` without
+automatic expiry. The web forms retain retry keys while mounted.
+
 ## Admin event summary
 
 `GET /api/admin/events/{id}/summary` requires a current admin bearer token and
