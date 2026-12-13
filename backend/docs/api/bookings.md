@@ -233,7 +233,7 @@ curl --request POST 'http://localhost:8000/api/bookings/1/cancel' \
 - Transactions lock the event before the booking and reload booking state after
   waiting. This coordinates cancellations with bookings, event writes, and seat
   additions without losing inventory updates.
-- Restored inventory cannot exceed 2147483647. If earlier admin changes leave
+- Restored inventory cannot exceed 2147483647. If earlier admin seat additions leave
   insufficient room for returned tickets, cancellation returns `409` and the
   booking remains confirmed.
 - Rejected requests and failed transactions preserve both status and inventory.

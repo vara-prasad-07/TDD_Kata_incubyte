@@ -9,7 +9,9 @@ from app.api.dependencies import get_current_admin, get_current_user
 from app.db.session import get_db
 from app.models import User
 from app.schemas.booking import BookingRequest, BookingResponse
-from app.schemas.event import AddSeatsRequest, EventCreate, EventResponse, EventSearch, EventUpdate
+from app.schemas.event import (
+    AddSeatsRequest, EventCreate, EventResponse, EventSearch, EventUpdate,
+)
 from app.services.booking import BookingConflictError, create_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,

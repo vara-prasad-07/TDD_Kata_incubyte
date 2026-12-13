@@ -218,10 +218,16 @@ reported as duplicate codes.
 
 ## Admin event updates
 
-`PUT /api/events/{id}` requires an admin bearer token and the full event body,
-using the same validation rules as creation. It returns the updated event with
-its existing ID. Missing events return `404`; duplicate codes return `409` and
-roll back all changes. Available seats are replaced by the submitted value.
+`PUT /api/events/{id}` requires an admin bearer token and all six detail fields:
+`event_code`, `name`, `venue`, `category`, `starts_at`, and `ticket_price`.
+It preserves available seats; sending `seats_available` returns `422` without
+changing any fields. This prevents a stale edit form from restoring booked seats.
+The response still includes the existing ID and current available-seat count.
+Missing events return `404`; duplicate codes return `409` and roll back all changes.
+Clients previously sending a creation body must remove `seats_available` from
+PUT requests. Creation still requires initial seats; intentional increases use
+`POST /api/events/{id}/add-seats`. No database migration is needed. Concurrent
+detail edits between admins remain last-write-wins; version checks are not added.
 See [event update documentation](docs/api/events.md#put-apieventsid) for the
 request, response, authorization rules, and errors.
 
@@ -491,3 +497,16 @@ and seat additions. One aggregate statement reads inventory and booking totals
 from the same database snapshot. The response and docs use confirmed booking
 value because the application has no payment collection records.
 After refactoring, the full PostgreSQL suite passed: **387 tests**.
+For stale event edits, Codex reproduced the inventory overwrite before changing
+the PUT contract: the red run had 13 failures and 27 passing update cases. A
+dedicated update schema now rejects seat fields, while creation still requires
+initial seats. Shared validation keeps the six event-detail fields consistent
+between creation and editing. Regression tests load 10 seats, book 2 tickets,
+and verify that a detail edit preserves 8 or a legacy seat-bearing request fails
+without changes. Concurrent tests cover editing alongside booking, cancellation,
+and seat additions. The related PostgreSQL suite passed 154 tests before
+refactoring. API docs explain the breaking request change and client migration.
+After refactoring, the full PostgreSQL suite passed: **394 tests**. The generated
+OpenAPI contract was also checked: PUT requires only the six detail fields and
+forbids extras, POST still requires initial inventory, and event responses still
+include current availability.

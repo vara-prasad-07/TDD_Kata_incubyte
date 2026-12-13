@@ -124,6 +124,7 @@ def _get_event_for_update(session: Session, event_id: int) -> Event:
 
 
 def update_event(session: Session, event_id: int, details: EventUpdate) -> Event:
+    """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
     for field, value in details.model_dump().items():
         setattr(event, field, value)

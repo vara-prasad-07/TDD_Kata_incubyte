@@ -40,7 +40,7 @@ curl 'http://localhost:8000/api/admin/events/3/summary' \
 | `event_id` | Requested event's ID. |
 | `confirmed_tickets` | Sum of `tickets` for bookings currently marked `confirmed`. This counts tickets, not bookings. |
 | `cancelled_tickets` | Sum of `tickets` for bookings currently marked `cancelled`. |
-| `seats_available` | Current event inventory, including changes from bookings, cancellation, admin updates, and seat additions. |
+| `seats_available` | Current event inventory, including changes from bookings, cancellation, and admin seat additions. |
 | `confirmed_booking_value` | Sum of stored `total_price` for confirmed bookings, returned as a decimal string. Cancelled bookings are excluded. |
 
 **Business rules:**
@@ -293,8 +293,8 @@ returns `seats_available: 8`. Other event fields remain unchanged.
 
 **Business rules:**
 
-- The submitted count is added to current available seats. It does not replace
-  the existing count, as the full [PUT update](#put-apieventsid) does.
+- The submitted count is added to current available seats. Event detail
+  [PUT updates](#put-apieventsid) cannot change inventory.
 - The resulting inventory must not exceed 2147483647. An overflow returns `409`
   without changing the event.
 - Sold-out events can receive additional seats. Past events can also receive
@@ -366,9 +366,10 @@ and a current database user with `is_admin: true`. Demotion takes effect on the
 next request, even with an existing token.
 
 **Request:** `id` is a positive integer in the path. No query parameters.
-All seven body fields are required, with the same validation and whitespace
-trimming rules as [event creation](#post-apievents). PUT requires the full body;
-omitting a field returns `422`.
+All six detail fields are required: `event_code`, `name`, `venue`, `category`,
+`starts_at`, and `ticket_price`. They use the same validation and whitespace
+trimming rules as [event creation](#post-apievents). Omitting a detail field
+returns `422`. `seats_available` is not accepted in this request.
 
 Example: `PUT /api/events/1`
 
@@ -379,28 +380,45 @@ Example: `PUT /api/events/1`
   "venue": "New City Hall",
   "category": "conference",
   "starts_at": "2031-06-01T18:00:00+05:30",
-  "ticket_price": "29.95",
-  "seats_available": 50
+  "ticket_price": "29.95"
 }
 ```
 
 **Success - 200 OK:** Returns the updated event using the same fields as the
 creation response. The event's `id` stays unchanged; prices are decimal strings.
+The response includes the current `seats_available`, although inventory cannot
+be written through this endpoint.
 
 **Business rules:**
 
 - The event must already exist. PUT does not create an event for an unknown ID.
 - An event may retain its own code. A code used by another event returns `409`;
   uniqueness remains case-sensitive and is enforced by PostgreSQL.
-- All changes are committed together. A conflicting code rolls back the entire
-  update, including changes to price, seats, and other fields.
+- All detail changes are committed together. A conflicting code rolls back the
+  entire update, including changes to price and other details.
 - The event row is locked during the update. Concurrent attempts to assign the
   same code to different events cannot both succeed.
-- `seats_available` replaces the current available-seat count; it is not an
-  increment. Free events and zero available seats are allowed.
+- `seats_available` is excluded from updates and is rejected with `422` if sent,
+  even if its value matches current inventory. Rejected requests change no fields.
+- Inventory is initialized during creation, reduced by booking, restored by
+  cancellation, and increased through the dedicated [add-seats operation](#post-apieventsidadd-seats).
+  Detail edits preserve those changes, including under concurrent requests.
+- For example, an admin loads 10 available seats and a customer then books 2.
+  Saving the event's name without a seat field preserves 8 seats. Sending the
+  stale `seats_available: 10` returns `422`, preserving both inventory and details.
+- Free events and edits to sold-out events are allowed.
 - Past start times are allowed, consistent with creation. Booking restrictions
   belong to the booking API.
 - Client-supplied `id`, `is_admin`, and other extra body fields are rejected.
+
+**Client migration:** PUT previously accepted a full creation body including
+`seats_available`. Clients must now send only the six detail fields above.
+Keep initial seats in POST creation requests. Use `POST /api/events/{id}/add-seats`
+with a positive increment to intentionally add inventory; do not copy the whole
+GET response into PUT. This change requires no database migration.
+
+Detail edits still use last-write-wins behavior between admins. Version checks
+for conflicting detail edits are not implemented by this inventory fix.
 
 **Errors:**
 

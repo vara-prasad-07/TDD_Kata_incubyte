@@ -6,7 +6,7 @@ from decimal import Decimal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 
-class EventCreate(BaseModel):
+class EventDetails(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     event_code: str = Field(min_length=1, max_length=50)
@@ -17,20 +17,14 @@ class EventCreate(BaseModel):
     ticket_price: Decimal = Field(
         ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
     )
+
+
+class EventCreate(EventDetails):
     seats_available: int = Field(strict=True, ge=0, le=2_147_483_647)
 
 
-class EventUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    event_code: str = Field(min_length=1, max_length=50)
-    name: str = Field(min_length=1, max_length=200)
-    venue: str = Field(min_length=1, max_length=255)
-    category: str = Field(min_length=1, max_length=50)
-    starts_at: AwareDatetime
-    ticket_price: Decimal = Field(
-        ge=0, max_digits=12, decimal_places=2, allow_inf_nan=False
-    )
+class EventUpdate(EventDetails):
+    """Replace event details while inventory uses separate operations."""
 
 
 class AddSeatsRequest(BaseModel):
