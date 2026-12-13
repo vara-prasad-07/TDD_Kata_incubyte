@@ -9,10 +9,22 @@ from app.db.session import get_db
 from app.api.dependencies import get_current_user, get_jwt_config
 from app.models import User
 from app.schemas.auth import (
-    CurrentUserResponse, LoginRequest, RegisterRequest, TokenResponse, UserResponse,
+    CurrentUserResponse,
+    LoginRequest,
+    PasswordChange,
+    PasswordCheck,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
 )
 from app.security import JwtSettings, create_access_token
-from app.services.auth import EmailAlreadyRegisteredError, authenticate_user, register_user
+from app.services.auth import (
+    EmailAlreadyRegisteredError,
+    authenticate_user,
+    change_password,
+    matches_password,
+    register_user,
+)
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -74,9 +86,39 @@ def login(
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return issue_token(response, user.id, user.session_version, settings)
+
+
+def issue_token(response: Response, user_id: int, version: int, settings: JwtSettings):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return TokenResponse(
-        access_token=create_access_token(user.id, settings),
+        access_token=create_access_token(user_id, settings, version),
         expires_in=settings.access_token_expire_minutes * 60,
     )
+
+
+@router.post("/password/verify", status_code=204, response_class=Response)
+def verify_current_password(
+    details: PasswordCheck,
+    user: Annotated[User, Depends(get_current_user)],
+):
+    if not matches_password(
+        details.current_password.get_secret_value(), user.password_hash
+    ):
+        raise HTTPException(400, "Current password is incorrect.")
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+@router.put("/password", response_model=TokenResponse)
+def update_password(
+    details: PasswordChange,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+    settings: Annotated[JwtSettings, Depends(get_jwt_config)],
+):
+    version = change_password(session, user, details)
+    if version is None:
+        raise HTTPException(400, "Current password is incorrect.")
+    return issue_token(response, user.id, version, settings)

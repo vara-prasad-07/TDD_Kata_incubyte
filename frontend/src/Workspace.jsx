@@ -25,6 +25,7 @@ import {
   MapPin,
   ChartNoAxesColumn,
 } from "lucide-react";
+import { Profile } from "./Profile";
 import { AdminEvent, Editor, Report } from "./Admin";
 import { Load } from "./api";
 import { past, poster, when, money } from "./events";
@@ -69,7 +70,14 @@ export function Workspace({ user, logout, brand }) {
             <span>Customer view</span>
           </Link>
           <div className="identity">
-            <b>{user.email[0].toUpperCase()}</b>
+            <NavLink
+              className="adminProfile"
+              to="/admin/profile"
+              aria-label="My profile"
+              title="My profile"
+            >
+              {user.email[0].toUpperCase()}
+            </NavLink>
             <div>
               <strong>Administrator</strong>
               <p title={user.email}>{user.email}</p>
@@ -85,6 +93,10 @@ export function Workspace({ user, logout, brand }) {
           <Route path="/admin" element={<Catalog view="dashboard" />} />
           <Route path="/admin/events" element={<Catalog view="events" />} />
           <Route path="/admin/bookings" element={<Catalog view="bookings" />} />
+          <Route
+            path="/admin/profile"
+            element={<Profile user={user} logout={logout} workspace />}
+          />
           <Route path="/admin/new" element={<Editor />} />
           <Route path="/admin/:id" element={<AdminEvent userId={user.id} />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />

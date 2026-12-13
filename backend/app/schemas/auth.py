@@ -3,7 +3,15 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 
 class EmailRequest(BaseModel):
@@ -43,3 +51,22 @@ class CurrentUserResponse(BaseModel):
 
 class UserResponse(CurrentUserResponse):
     created_at: datetime
+
+
+class PasswordCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class PasswordChange(PasswordCheck):
+    new_password: SecretStr = Field(min_length=6, max_length=128)
+    confirm_password: SecretStr = Field(min_length=6, max_length=128)
+
+    @model_validator(mode="after")
+    def check_passwords(self):
+        if self.new_password != self.confirm_password:
+            raise ValueError("Passwords do not match.")
+        if self.current_password == self.new_password:
+            raise ValueError("Choose a different password.")
+        return self

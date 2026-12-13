@@ -146,3 +146,24 @@ Successful responses include `Cache-Control: no-store` and `Pragma: no-cache`.
 | --- | --- |
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
+
+
+## Signed-in password changes
+
+Both customers and administrators can change their own password. Send the
+current bearer token with each request. Never put credentials in the URL.
+
+1. `POST /api/auth/password/verify` accepts `current_password` and returns
+   `204` on success. This step lets the profile show the new password fields.
+2. `PUT /api/auth/password` requires `current_password`, `new_password` and
+   `confirm_password`. The server independently verifies the current password.
+   The new password must match its confirmation, differ from the old password
+   and contain 6 to 128 characters. Spaces and case are preserved.
+3. A successful update returns `200` with the same token fields as login.
+   Replace the active bearer token with the returned token. Previous tokens
+   fail on their next authenticated request. The API stores the new hash and
+   increments the account session version in one transaction.
+
+An incorrect current password returns `400`. Invalid or expired tokens return
+`401`. Invalid fields and mismatched passwords return `422`. There is no
+email-based recovery step in this authenticated flow.

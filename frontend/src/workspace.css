@@ -69,7 +69,8 @@
   margin-top: 16px;
   gap: 9px;
 }
-.identity > b {
+.identity .adminProfile {
+  font-weight: 700;
   background: var(--purple);
   color: white;
   border-radius: 50%;

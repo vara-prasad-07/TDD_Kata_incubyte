@@ -48,7 +48,11 @@ export function Confirm({ title, children, onConfirm, pending }) {
 }
 export function History() {
   useClock();
-  const [tab, set] = useState("upcoming");
+  const { search } = useLocation();
+  const group = new URLSearchParams(search).get("group");
+  const [tab, set] = useState(
+    ["past", "cancelled"].includes(group) ? group : "upcoming",
+  );
   const [page, go] = useState(1);
   const [notice, notify] = useState("");
   const [showCancellation, setShowCancellation] = useState(false);

@@ -2,12 +2,12 @@
 
 from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.schemas.auth import LoginRequest, RegisterRequest
+from app.schemas.auth import LoginRequest, PasswordChange, RegisterRequest
 
 
 password_hasher = PasswordHash.recommended()
@@ -22,14 +22,36 @@ class EmailAlreadyRegisteredError(Exception):
 def authenticate_user(session: Session, login: LoginRequest) -> User | None:
     user = session.scalar(select(User).where(User.email == str(login.email)))
     hashed = user.password_hash if user is not None else dummy_password_hash
-    password = login.password.get_secret_value()
+    verified = matches_password(login.password.get_secret_value(), hashed)
+    return user if user is not None and verified else None
+
+
+def matches_password(password: str, hashed: str) -> bool:
     try:
-        verified = password_hasher.verify(password, hashed)
+        return password_hasher.verify(password, hashed)
     except (HashVerificationError, UnknownHashError):
         # Corrupt or unsupported stored hashes must never authenticate a user.
         password_hasher.verify(password, dummy_password_hash)
+        return False
+
+
+def change_password(session: Session, user: User, change: PasswordChange) -> int | None:
+    if not matches_password(
+        change.current_password.get_secret_value(), user.password_hash
+    ):
         return None
-    return user if user is not None and verified else None
+    # Competing updates cannot both replace the same verified password.
+    version = session.scalar(
+        update(User)
+        .where(User.id == user.id, User.session_version == user.session_version)
+        .values(
+            password_hash=password_hasher.hash(change.new_password.get_secret_value()),
+            session_version=User.session_version + 1,
+        )
+        .returning(User.session_version)
+    )
+    session.commit()
+    return version
 
 
 def register_user(session: Session, registration: RegisterRequest) -> User:

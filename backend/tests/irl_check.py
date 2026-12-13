@@ -146,7 +146,7 @@ def test_ui(auth_api):
             p.get_by_text("Cancelled (1)").wait_for()
             assert cancelled.count() == 0
             p.set_viewport_size(dict(width=1366, height=850))
-            p.locator("summary").click()
+            p.get_by_role("link", name="My profile").click()
             click("Sign out")
             fill("email", "admin@example.com")
             fill("password", password)

@@ -1,0 +1,114 @@
+.accountPage {
+  display: grid;
+  gap: 18px;
+  margin: 0 auto;
+  max-width: 640px;
+}
+.accountIdentity,
+.accountPanel {
+  padding: clamp(18px, 4vw, 28px);
+  min-width: 0;
+}
+.accountIdentity,
+.accountPanel h2,
+.activity a,
+.passwordDone,
+.progressLabel,
+.verified {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.accountIdentity {
+  gap: 16px;
+}
+.accountIdentity span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--lav);
+  color: var(--purple);
+  width: 54px;
+  height: 54px;
+  font-size: 1.35rem;
+  font-weight: 700;
+  flex: none;
+}
+.accountIdentity div {
+  min-width: 0;
+}
+.accountIdentity p,
+.accountPanel p {
+  font-size: 0.91rem;
+  line-height: 1.55;
+}
+.accountIdentity p {
+  margin-top: 3px;
+}
+.accountPanel h2 {
+  font-size: 1.18rem;
+  letter-spacing: -0.025em;
+}
+.accountPanel h2 svg,
+.activity svg:first-child {
+  color: var(--purple);
+}
+.accountPanel > p,
+.activity {
+  margin-top: 10px;
+}
+.activity a {
+  min-height: 54px;
+  font-weight: 530;
+  font-size: 0.95rem;
+}
+.activity a + a {
+  border-top: 1px solid var(--line);
+}
+.activity a:last-child {
+  margin-bottom: -10px;
+}
+.activity b {
+  margin-left: auto;
+  font-size: 0.85rem;
+  padding: 3px 9px;
+  color: var(--purple);
+  background: var(--lav);
+  border-radius: 9px;
+}
+.activity svg:last-child {
+  color: var(--muted);
+  width: 16px;
+}
+.accountPanel > .outlineBtn,
+.passwordDone,
+.passwordChange {
+  margin-top: 18px;
+}
+.passwordChange {
+  display: grid;
+  gap: 16px;
+}
+.passwordChange > div {
+  min-width: 0;
+}
+.accountLogout {
+  justify-self: start;
+  color: var(--purple);
+  padding: 8px 0;
+}
+.passwordDone,
+.passwordChange .verified {
+  color: #126747;
+  background: #e7f8ef;
+  padding: 13px;
+  border-radius: 12px;
+}
+.passwordDone p {
+  color: inherit;
+  margin-top: 3px;
+}
+.passwordDone svg {
+  width: 24px;
+  height: 24px;
+}

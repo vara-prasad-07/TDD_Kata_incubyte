@@ -36,12 +36,13 @@ def get_jwt_settings() -> JwtSettings:
     )
 
 
-def create_access_token(user_id: int, settings: JwtSettings) -> str:
+def create_access_token(user_id: int, settings: JwtSettings, session_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "sub": str(user_id),
             "iat": now,
+            "session_version": session_version,
             "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
             "iss": JWT_ISSUER,
             "aud": JWT_AUDIENCE,

@@ -11,12 +11,7 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
-  Eye,
-  EyeOff,
-  LogOut,
   Mail,
-  LockKeyhole,
   Ticket,
   Compass,
   Settings2,
@@ -24,6 +19,8 @@ import {
 import { api, Load, useAction } from "./api";
 import { Explore, Detail } from "./Explore";
 import { History, Receipt } from "./Bookings";
+import { Profile } from "./Profile";
+import { Password } from "./Password";
 import { Workspace } from "./Workspace";
 
 function Brand() {
@@ -95,41 +92,6 @@ function Showcase() {
         </div>
       </div>
     </aside>
-  );
-}
-function Password({ repeat, signup }) {
-  const [show, toggle] = useState(false);
-  const label = repeat ? "Confirm password" : "Password";
-  return (
-    <div>
-      <label htmlFor={label}>{label}</label>
-      <div className="inputIcon">
-        <LockKeyhole />
-        <input
-          id={label}
-          name={repeat ? "confirm" : "password"}
-          type={show ? "text" : "password"}
-          required
-          minLength={signup ? 6 : 1}
-          maxLength={128}
-          autoComplete={signup ? "new-password" : "current-password"}
-          placeholder={
-            repeat
-              ? "Re-enter your password"
-              : signup
-                ? "At least 6 characters"
-                : "Enter your password"
-          }
-        />
-        <button
-          type="button"
-          aria-label={(show ? "Hide " : "Show ") + label.toLowerCase()}
-          onClick={() => toggle(!show)}
-        >
-          {show ? <EyeOff /> : <Eye />}
-        </button>
-      </div>
-    </div>
   );
 }
 function Auth({ onLogin, expired }) {
@@ -241,29 +203,17 @@ function SignedIn({ user, logout }) {
               </NavLink>
             )}
           </nav>
-          <details
+          <NavLink
             className="profile"
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget))
-                e.currentTarget.open = false;
-            }}
+            to="/profile"
+            aria-label="My profile"
+            title="My profile"
           >
-            <summary>
-              <b>{user.email[0].toUpperCase()}</b>
-              <span className="truncate max-w-36">
-                {user.email.split("@")[0]}
-              </span>
-              <ChevronDown />
-            </summary>
-            <div className="panel">
-              <strong>{user.email}</strong>
-              <p>{user.is_admin ? "Administrator" : "Personal account"}</p>
-              <button onClick={logout}>
-                <LogOut />
-                Sign out
-              </button>
-            </div>
-          </details>
+            <b>{user.email[0].toUpperCase()}</b>
+            <span className="truncate max-w-36">
+              {user.email.split("@")[0]}
+            </span>
+          </NavLink>
         </div>
       </header>
       <main className="wrap page">
@@ -271,6 +221,10 @@ function SignedIn({ user, logout }) {
           <Route path="/" element={<Explore />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/events/:id" element={<Detail userId={user.id} />} />
+          <Route
+            path="/profile"
+            element={<Profile user={user} logout={logout} />}
+          />
           <Route path="/bookings" element={<History />} />
           <Route path="/bookings/:id" element={<Receipt />} />
           <Route path="*" element={<Navigate to="/" replace />} />

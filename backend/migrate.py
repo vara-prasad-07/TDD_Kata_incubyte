@@ -76,8 +76,9 @@ def upgrade(database: Engine, schema: str | None = None) -> None:
         _verify_results(conn, schema)
         conn.exec_driver_sql((MIGRATIONS / "003_page_indexes.sql").read_text())
         conn.exec_driver_sql((MIGRATIONS / "004_event_images.sql").read_text())
+        conn.exec_driver_sql((MIGRATIONS / "005_session_version.sql").read_text())
 
 
 if __name__ == "__main__":
     upgrade(engine)
-    print("Database schema verified through migration 004.")
+    print("Database schema verified through migration 005.")

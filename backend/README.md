@@ -287,7 +287,9 @@ The upgrade applies the SQL files in order within one transaction. Migration
 001 widens `bookings.total_price` from `NUMERIC(18,2)` to `NUMERIC(22,2)`.
 Migration 002 creates `idempotency_results`. Migration 003 adds ordered
 indexes for event dates and booking history by user or event. Migration 004
-adds nullable photo storage to events. Run it before upgrading the API. Index creation
+adds nullable photo storage to events. Migration 005 adds a session version
+to each user for [password changes](docs/api/auth.md#signed-in-password-changes).
+Apply migrations before upgrading the API. Index creation
 can block writes, so schedule upgrades of large databases accordingly. Already upgraded objects are
 checked and skipped. A failed check rolls back the transaction. Unexpected price
 types or incompatible replay tables require investigation before retrying.

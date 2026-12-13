@@ -42,7 +42,8 @@ def get_current_user(
     except InvalidTokenError:
         raise failure from None
     user = session.get(User, int(payload["sub"]))
-    if user is None:
+    # Tokens issued before migration 005 belong to the initial session version.
+    if user is None or payload.get("session_version", 0) != user.session_version:
         raise failure
     return user
 
