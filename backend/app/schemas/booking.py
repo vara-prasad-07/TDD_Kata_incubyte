@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import BookingStatus
+from app.schemas.event import EventResponse
 
 
 class BookingRequest(BaseModel):
@@ -24,3 +25,7 @@ class BookingResponse(BaseModel):
     total_price: Decimal
     booked_at: datetime
     status: BookingStatus
+
+
+class BookingDetailResponse(BookingResponse):
+    event: EventResponse

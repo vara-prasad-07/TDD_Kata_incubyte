@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
 from app.db.session import get_db
-from app.models import User
-from app.schemas.booking import BookingResponse
+from app.models import Booking, User
+from app.schemas.booking import BookingDetailResponse, BookingResponse
 from app.services.booking import (
     BookingConflictError,
     BookingNotFoundError,
@@ -34,6 +34,34 @@ def list_my_bookings(
     session: Annotated[Session, Depends(get_db)],
 ):
     return get_user_bookings(session, user.id)
+
+
+@router.get(
+    "/{id}",
+    response_model=BookingDetailResponse,
+    responses={
+        401: {"description": "Missing or invalid authentication token"},
+        403: {"description": "Only the booking owner can view this booking"},
+        404: {"description": "Booking not found"},
+        503: {"description": "Authentication is not configured"},
+    },
+)
+def booking_detail(
+    booking_id: Annotated[int, Path(alias="id", gt=0)],
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    booking = session.get(Booking, booking_id)
+    if booking is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found."
+        )
+    if booking.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the booking owner can view this booking.",
+        )
+    return booking
 
 
 @router.post(
