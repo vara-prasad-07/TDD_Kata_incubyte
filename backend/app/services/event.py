@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from psycopg.errors import ForeignKeyViolation, RestrictViolation, UniqueViolation
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,14 @@ class EventNotFoundError(Exception):
 
 class StaleRevisionError(Exception):
     """The event changed after the caller read it."""
+
+
+class EventCancelledError(Exception):
+    """Cancelled events cannot be changed or reopened."""
+
+
+class EventStartedError(Exception):
+    """Only upcoming events can be cancelled."""
 
 
 class EventHasBookingsError(Exception):
@@ -110,7 +118,7 @@ def _in_city(query, city: str | None):
 def upcoming_cities(session: Session):
     query = (
         select(Event.city)
-        .where(Event.city.is_not(None), Event.starts_at > datetime.now(timezone.utc))
+        .where(Event.city.is_not(None), Event.cancelled_at.is_(None), Event.starts_at > datetime.now(timezone.utc))
         .distinct()
         .order_by(Event.city)
     )
@@ -118,14 +126,14 @@ def upcoming_cities(session: Session):
 
 
 def get_upcoming_events(session: Session, filters: EventList):
-    statement = select(Event).where(Event.starts_at > datetime.now(timezone.utc))
+    statement = select(Event).where(Event.cancelled_at.is_(None), Event.starts_at > datetime.now(timezone.utc))
     return _event_page(session, _in_city(statement, filters.city), filters)
 
 
 def event_categories(session: Session, include_past: bool, city: str | None):
     query = select(Event.category).distinct().order_by(Event.category)
     if not include_past:
-        query = query.where(Event.starts_at > datetime.now(timezone.utc))
+        query = query.where(Event.cancelled_at.is_(None), Event.starts_at > datetime.now(timezone.utc))
     return list(session.scalars(_in_city(query, city)))
 
 
@@ -137,7 +145,7 @@ def get_event_image(session: Session, event_id: int, key: str) -> bytes | None:
 
 def dashboard(session: Session):
     now = datetime.now(timezone.utc)
-    upcoming = Event.starts_at > now
+    upcoming = Event.cancelled_at.is_(None) & (Event.starts_at > now)
     summary = select(
         func.count().label("upcoming"),
         func.count().filter(Event.starts_at <= now + timedelta(days=7)).label("week"),
@@ -153,9 +161,13 @@ def dashboard(session: Session):
 def search_events(session: Session, filters: EventSearch):
     statement = select(Event)
     now = datetime.now(timezone.utc)
+    if filters.status == "cancelled":
+        statement = statement.where(Event.cancelled_at.is_not(None))
+    elif filters.status != "all":
+        statement = statement.where(Event.cancelled_at.is_(None))
     if filters.status == "past":
         statement = statement.where(Event.starts_at <= now)
-    elif filters.status != "all":
+    elif filters.status not in ("all", "cancelled"):
         statement = statement.where(Event.starts_at > now)
         if filters.status == "week":
             statement = statement.where(Event.starts_at <= now + timedelta(days=7))
@@ -232,10 +244,32 @@ def _get_event_for_update(session: Session, event_id: int) -> Event:
 def update_event(session: Session, event_id: int, details: EventUpdate, revision: str | None) -> Event:
     """Update event details without writing the available-seat inventory."""
     event = _get_event_for_update(session, event_id)
+    if event.cancelled_at is not None:
+        raise EventCancelledError
     check_revision(event, revision)
     for field, value in details.model_dump(exclude={"image"}, exclude_unset=True).items():
         setattr(event, field, value)
     _apply_photo(event, details)
+    _commit_event_changes(session)
+    return event
+
+
+def cancel_event(session: Session, event_id: int) -> Event:
+    """Serialize with ticket sales and individual cancellations on the event row."""
+    event = _get_event_for_update(session, event_id)
+    if event.cancelled_at is not None:
+        return event
+    now = datetime.now(timezone.utc)
+    if event.starts_at <= now:
+        raise EventStartedError
+    event.cancelled_at = now
+    event.seats_available = 0
+    session.execute(
+        update(Booking)
+        .where(Booking.event_id == event_id, Booking.status == BookingStatus.CONFIRMED)
+        .values(status=BookingStatus.CANCELLED, cancelled_by_event=True)
+        .execution_options(synchronize_session=False)
+    )
     _commit_event_changes(session)
     return event
 
@@ -248,6 +282,8 @@ def delete_event(session: Session, event_id: int) -> None:
 
 def stage_seat_addition(session: Session, event_id: int, seats: int) -> Event:
     event = _get_event_for_update(session, event_id)
+    if event.cancelled_at is not None:
+        raise EventCancelledError
     # Inventory writers lock this event first, so the sum includes any booking
     # or cancellation that committed while we waited for the lock.
     confirmed = session.scalar(

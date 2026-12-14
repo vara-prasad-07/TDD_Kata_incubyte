@@ -522,7 +522,9 @@ function Order({ initial, userId }) {
           </div>
           <span className="seats">
             <Armchair />
-            {event.seats_available} left
+            {event.cancelled_at
+              ? "Sales closed"
+              : event.seats_available + " left"}
           </span>
         </div>
         {!closed(event) && (

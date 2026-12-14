@@ -385,6 +385,23 @@ returns `seats_available: 8`. Other event fields remain unchanged.
 | `422 Unprocessable Entity` | Invalid/nonpositive event ID, missing/invalid seat count, extra fields, or malformed JSON. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 
+## POST /api/events/{id}/cancel
+
+An administrator can cancel an upcoming event without a request body. The API
+returns the event details with `cancelled_at` and zero available seats. Repeating
+the request keeps the original cancellation time. Missing events return 404
+and events that already started return 409 unless previously cancelled.
+
+Cancellation closes sales, blocks edits and seat additions, and moves all
+confirmed bookings to cancelled in the same transaction. Those bookings have
+`cancelled_by_event: true`. Earlier customer cancellations remain unchanged.
+My bookings shows a notice for affected bookings until the scheduled start.
+Original totals remain available for reporting. The app does not collect
+payments, issue refunds or send email.
+
+Upcoming lists and dashboard totals exclude cancelled events. Search with
+`status=cancelled` to review them or `status=all` to include them in the full list.
+
 ## DELETE /api/events/{id}
 
 **Purpose:** Permanently delete an event that has no bookings.
@@ -420,7 +437,7 @@ response body is returned. It no longer appears in event listings or search.
 | `401 Unauthorized` | Missing, invalid, or expired token, or deleted user: `{"detail": "Invalid or expired authentication token."}`. Includes `WWW-Authenticate: Bearer`. |
 | `403 Forbidden` | Authenticated user is not an admin: `{"detail": "Admin access required."}` |
 | `404 Not Found` | No event has the requested ID: `{"detail": "Event not found."}` |
-| `409 Conflict` | Event has confirmed or cancelled bookings: `{"detail": "Cannot delete an event with bookings."}` |
+| `409 Conflict` | Event has confirmed or cancelled bookings: `{"detail": "Booking history prevents deletion. Use Cancel event for an active upcoming event."}` |
 | `422 Unprocessable Entity` | Invalid/nonpositive path ID. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |
 

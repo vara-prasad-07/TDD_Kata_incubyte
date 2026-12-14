@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api, ActionLabel, Load, useAction, useInventoryPost } from "./api";
-import { money, when } from "./events";
+import { money, when, past } from "./events";
 import { Meta } from "./Explore";
 import { Confirm } from "./Bookings";
 
@@ -222,49 +222,69 @@ function Controls({ event, refresh, userId }) {
           </p>
         </div>
       </div>
-      <div className="spread mt-6">
-        <div className="flex gap-2">
-          <button className="outlineBtn" onClick={() => edit(true)}>
-            Edit event
-          </button>
-          <Confirm
-            title="Delete event"
-            onConfirm={async () => {
-              await api("/events/" + event.id, "DELETE");
-              nav("/admin/events", { replace: true });
+      {event.cancelled_at ? (
+        <p className="mt-6" role="status">
+          Event cancelled. Ticket sales are closed and all tickets are invalid.
+        </p>
+      ) : (
+        <div className="spread mt-6 flex-wrap">
+          <div className="flex gap-2 flex-wrap">
+            <button className="outlineBtn" onClick={() => edit(true)}>
+              Edit event
+            </button>
+            {!past(event) && (
+              <Confirm
+                title="Cancel event"
+                onConfirm={async () => {
+                  await api("/events/" + event.id + "/cancel", "POST");
+                  refresh();
+                }}
+              >
+                Cancel {event.name}? This permanently closes sales and cancels
+                all confirmed tickets. Ticket holders will see a notice in My
+                bookings. Booking history will be kept.
+              </Confirm>
+            )}
+            <Confirm
+              title="Delete event"
+              onConfirm={async () => {
+                await api("/events/" + event.id, "DELETE");
+                nav("/admin/events", { replace: true });
+              }}
+            >
+              Permanently delete {event.name}? Events with bookings cannot be
+              deleted. For upcoming events with bookings, use Cancel event.
+            </Confirm>
+          </div>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const seats = Number(e.currentTarget.elements.seats.value);
+              addSeats(seats);
             }}
           >
-            Permanently delete {event.name}? Events with bookings cannot be
-            deleted.
-          </Confirm>
+            <input
+              aria-label="Additional seats"
+              className="max-w-28"
+              type="number"
+              min="1"
+              max={2147483647 - event.seats_available}
+              name="seats"
+              required
+              placeholder="Seats"
+            />
+            <button className="primary" disabled={busy}>
+              <ActionLabel busy={busy} message="Adding seats">
+                Add seats
+              </ActionLabel>
+            </button>
+          </form>
         </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const seats = Number(e.currentTarget.elements.seats.value);
-            addSeats(seats);
-          }}
-        >
-          <input
-            aria-label="Additional seats"
-            className="max-w-28"
-            type="number"
-            min="1"
-            max={2147483647 - event.seats_available}
-            name="seats"
-            required
-            placeholder="Seats"
-          />
-          <button className="primary" disabled={busy}>
-            <ActionLabel busy={busy} message="Adding seats">
-              Add seats
-            </ActionLabel>
-          </button>
-        </form>
-      </div>
+      )}
       {error}
-      {!busy &&
+      {!event.cancelled_at &&
+        !busy &&
         pending.map(({ key, data }) => (
           <div key={key}>
             <p>We could not confirm your earlier seat addition.</p>

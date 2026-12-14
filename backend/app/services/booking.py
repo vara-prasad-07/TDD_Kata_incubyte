@@ -56,6 +56,7 @@ def get_user_bookings(session: Session, user_id: int, filters: HistoryRequest):
     }
     summary = (
         select(
+            func.count().filter(Booking.cancelled_by_event, Event.starts_at > now).label("affected"),
             *(
                 func.count().filter(condition).label(name)
                 for name, condition in groups.items()
@@ -78,8 +79,9 @@ def get_user_bookings(session: Session, user_id: int, filters: HistoryRequest):
         size,
         eager=lambda row: joinedload(row.event),
     )
+    affected = counts.pop("affected")
     total = counts[filters.group] if filters.group else sum(counts.values())
-    return dict(items=items, counts=counts, total=total, page=page, page_size=size)
+    return dict(items=items, affected_bookings=affected, counts=counts, total=total, page=page, page_size=size)
 
 
 def get_event_bookings(
@@ -130,6 +132,8 @@ def stage_booking(
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
         raise EventNotFoundError
+    if event.cancelled_at is not None:
+        raise BookingConflictError("Event has been cancelled.")
     # Check time and inventory after acquiring the lock, including any lock wait.
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")

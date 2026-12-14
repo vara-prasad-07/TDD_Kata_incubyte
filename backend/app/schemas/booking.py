@@ -28,6 +28,7 @@ class BookingResponse(BaseModel):
     total_price: Decimal
     booked_at: datetime
     status: BookingStatus
+    cancelled_by_event: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class BookingDetailResponse(BookingResponse):
@@ -50,6 +51,7 @@ class AdminBookingResponse(BaseModel):
     total_price: Decimal
     booked_at: datetime
     status: BookingStatus
+    cancelled_by_event: bool = Field(default=False, exclude_if=lambda value: not value)
     customer: BookingCustomerResponse = Field(validation_alias="user")
 
 
@@ -63,4 +65,5 @@ class HistoryRequest(PageRequest):
 
 class HistoryPage(Page):
     items: list[BookingDetailResponse]
+    affected_bookings: int = Field(default=0, exclude_if=lambda value: not value)
     counts: dict[str, int]

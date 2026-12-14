@@ -49,6 +49,8 @@ def test_upgrade_preserves_history_and_supports_maximum_total(legacy_api):
 
     upgrade(engine, schema)
     with sessions() as session:
+        assert session.get(Event, 1).cancelled_at is None
+        assert session.get(Booking, 1).cancelled_by_event is False
         assert session.get(Booking, 1).total_price == Decimal("39.90")
     headers["Event-Revision"] = client.get("/api/events/2", headers=headers).json()[
         "revision"

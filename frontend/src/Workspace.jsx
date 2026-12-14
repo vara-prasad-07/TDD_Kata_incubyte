@@ -152,7 +152,7 @@ function EventList({ events }) {
           <span
             className={
               "inventory " +
-              (past(e)
+              (e.cancelled_at || past(e)
                 ? "ended"
                 : !e.seats_available
                   ? "sold"
@@ -161,11 +161,13 @@ function EventList({ events }) {
                     : "")
             }
           >
-            {past(e)
-              ? "Past"
-              : e.seats_available
-                ? e.seats_available + " left"
-                : "Sold out"}
+            {e.cancelled_at
+              ? "Cancelled"
+              : past(e)
+                ? "Past"
+                : e.seats_available
+                  ? e.seats_available + " left"
+                  : "Sold out"}
           </span>
           <ChevronRight />
         </Link>
@@ -293,6 +295,7 @@ const filters = {
   available: "Available",
   sold: "Sold out",
   past: "Past",
+  cancelled: "Cancelled",
 };
 function Manage() {
   const [params, change] = useSearchParams();

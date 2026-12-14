@@ -1069,3 +1069,68 @@ it("offers one entry per city and a way out of empty locations", async () => {
   );
   await screen.findAllByText("After Hours");
 });
+
+it("requires confirmation before closing an event and keeps the report", async () => {
+  const responses = {
+    "/api/auth/me": admin,
+    "/api/events/1": event,
+    "/api/admin/events/1/bookings?page=1": { items: [], total: 0 },
+    "/api/admin/events/1/summary": {
+      confirmed_tickets: 0,
+      cancelled_tickets: 2,
+      seats_available: 0,
+      confirmed_booking_value: "0.00",
+    },
+  };
+  const user = start("/admin/1", responses);
+  const button = await screen.findByRole("button", { name: "Cancel event" });
+  const dialog = document.querySelector('dialog[aria-label="Cancel event"]');
+  dialog.showModal = () => dialog.setAttribute("open", "");
+  dialog.close = () => dialog.removeAttribute("open");
+  await user.click(button);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/cancel"))).toBe(false);
+  responses["/api/events/1"] = {
+    ...event,
+    cancelled_at: "2026-01-01T00:00:00Z",
+    seats_available: 0,
+  };
+  await user.click(dialog.querySelector(".danger"));
+  await screen.findByText(/Event cancelled. Ticket sales/);
+  expect(
+    fetch.mock.calls.some(
+      ([url, init]) => url === "/api/events/1/cancel" && init.method === "POST",
+    ),
+  ).toBe(true);
+  expect(screen.queryByText("Add seats")).toBeNull();
+  await screen.findByText("Cancelled tickets");
+  expect(closed(responses["/api/events/1"])).toBe("Event cancelled");
+});
+
+it("links affected customers to organizer-cancelled tickets", async () => {
+  const counts = { upcoming: 0, past: 0, cancelled: 1 };
+  const user = start("/bookings", {
+    "/api/bookings/me?group=upcoming&page=1": {
+      ...page([]),
+      counts,
+      affected_bookings: 1,
+    },
+    "/api/bookings/me?group=cancelled&page=1": {
+      ...page([
+        {
+          id: 4,
+          event,
+          status: "cancelled",
+          cancelled_by_event: true,
+          tickets: 1,
+          total_price: "10.15",
+        },
+      ]),
+      counts,
+    },
+  });
+  await user.click(
+    await screen.findByRole("link", { name: "View cancelled tickets" }),
+  );
+  await screen.findByText("Event cancelled by organizer");
+  expect(screen.queryByText("Cancel booking")).toBeNull();
+});

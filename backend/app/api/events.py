@@ -16,6 +16,9 @@ from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
+    EventCancelledError,
+    EventStartedError,
+    cancel_event,
     EventNotFoundError,
     SeatsLimitExceededError,
     StaleRevisionError,
@@ -83,6 +86,8 @@ def increase_event_seats(
         ) from None
     except IdempotencyConflictError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
+    except EventCancelledError:
+        raise HTTPException(409, "Event has been cancelled.") from None
     except SeatsLimitExceededError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -236,6 +241,24 @@ def add_event(details: EventCreate, session: Annotated[Session, Depends(get_db)]
         ) from None
 
 
+@router.post(
+    "/{id}/cancel",
+    response_model=EventDetailResponse,
+    dependencies=[Depends(get_current_admin)],
+    responses={404: {"description": "Event not found"}, 409: {"description": "Event started"}},
+)
+def cancel_upcoming_event(
+    event_id: Annotated[int, Path(alias="id", gt=0)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    try:
+        return cancel_event(session, event_id)
+    except EventNotFoundError:
+        raise HTTPException(404, "Event not found.") from None
+    except EventStartedError:
+        raise HTTPException(409, "Event has already started.") from None
+
+
 @router.delete(
     "/{id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -262,7 +285,7 @@ def remove_event(
     except EventHasBookingsError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot delete an event with bookings.",
+            detail="Booking history prevents deletion. Use Cancel event for an active upcoming event.",
         ) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -288,6 +311,8 @@ def edit_event(
 ):
     try:
         return update_event(session, event_id, details, revision)
+    except EventCancelledError:
+        raise HTTPException(409, "Event has been cancelled.") from None
     except StaleRevisionError:
         raise HTTPException(412, "Event changed. Copy any edits you want to keep before reloading.") from None
     except EventNotFoundError:

@@ -39,6 +39,7 @@ class Event(Base):
     ticket_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     seats_available: Mapped[int] = mapped_column()
 
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     image_key: Mapped[str | None] = mapped_column(String(32))
     image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
 
@@ -59,6 +60,8 @@ class Event(Base):
             self.starts_at.astimezone(timezone.utc).isoformat(),
             format(self.ticket_price, ".2f"),
         ]
+        if self.cancelled_at:
+            fields.append({"cancelled": True})
         if self.city:
             fields.append({"city": self.city})
         if self.image_key:

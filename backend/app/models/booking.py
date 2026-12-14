@@ -44,6 +44,7 @@ class Booking(Base):
     booked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    cancelled_by_event: Mapped[bool] = mapped_column(server_default="false")
     status: Mapped[BookingStatus] = mapped_column(
         SqlEnum(
             BookingStatus,

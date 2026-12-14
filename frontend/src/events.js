@@ -20,7 +20,13 @@ export const when = (value) =>
   });
 export const past = (e) => Date.parse(e.starts_at) <= Date.now();
 export const closed = (e) =>
-  past(e) ? "Event started" : e.seats_available === 0 ? "Sold out" : "";
+  e.cancelled_at
+    ? "Event cancelled"
+    : past(e)
+      ? "Event started"
+      : e.seats_available === 0
+        ? "Sold out"
+        : "";
 export function searchParams(fields) {
   const p = new URLSearchParams();
   for (const [key, value] of Object.entries(fields)) {

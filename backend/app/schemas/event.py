@@ -61,7 +61,7 @@ class EventList(PageRequest):
 class EventSearch(EventList):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-    status: Literal["all","upcoming","week","sold","available","past"] = "all"
+    status: Literal["all","upcoming","week","sold","available","past","cancelled"] = "all"
     q: str | None = Field(default=None,max_length=255)
     name: str | None = Field(default=None, min_length=1, max_length=200)
     venue: str | None = Field(default=None, min_length=1, max_length=255)
@@ -98,6 +98,7 @@ class EventResponse(BaseModel):
     ticket_price: Decimal
     seats_available: int
     city: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    cancelled_at: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
     image_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 

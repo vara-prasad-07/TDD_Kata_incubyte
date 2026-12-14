@@ -86,6 +86,12 @@ export function History() {
                 </button>
               ))}
             </div>
+            {tab === "upcoming" && data.affected_bookings > 0 && (
+              <p role="status" className="panel">
+                An organizer cancelled an event you booked.{" "}
+                <Link to="?group=cancelled">View cancelled tickets</Link>
+              </p>
+            )}
             {notice && <p role="status">{notice}</p>}
             {!data.items.length && (
               <div className="center">
@@ -104,6 +110,9 @@ export function History() {
                       {b.tickets === 1 ? "ticket" : "tickets"}
                     </small>
                     <h3>{b.event?.name || "View booking"}</h3>
+                    {b.cancelled_by_event && (
+                      <strong>Event cancelled by organizer</strong>
+                    )}
                     {b.event && <Meta event={b.event} />}
                   </div>
                 </Link>
@@ -178,7 +187,9 @@ function TicketInfo({ booking: b }) {
       <p>
         {confirmed
           ? "Your tickets are saved in My bookings."
-          : "These tickets are no longer valid."}
+          : b.cancelled_by_event
+            ? "The organizer cancelled this event. These tickets are no longer valid."
+            : "These tickets are no longer valid."}
       </p>
       <article className="panel pass">
         <div
