@@ -2,7 +2,7 @@
 
 [Live app](https://incubyteassessmentkata.netlify.app/) · [Swagger UI](https://incubyte-backend-seven.vercel.app/docs) · [OpenAPI schema](https://incubyte-backend-seven.vercel.app/openapi.json) · [Health check](https://incubyte-backend-seven.vercel.app/health)
 
-FastAPI handles authentication, event inventory and bookings. PostgreSQL stores users, events, bookings and retry results.
+FastAPI handles authentication, event inventory and bookings. PostgreSQL stores users, events, reservations, bookings, simulated payments and retry results.
 
 [API reference](docs/API.md) · [Authentication](docs/api/auth.md) · [Events and admin](docs/api/events.md) · [Bookings](docs/api/bookings.md) · [Health](docs/api/health.md)
 

@@ -45,9 +45,11 @@ curl 'http://localhost:8000/api/admin/events/3/summary' \
 
 **Business rules:**
 
-- Booking value does not establish collected revenue: this application does not
-  track payments, collection, or refunds. Use the label **confirmed booking value**
-  in reports and screens.
+- Confirmed booking value includes direct and checkout bookings. Simulated
+  payments and refunds are tracked separately as `paid_total` and
+  `refunded_total`. No real money is collected.
+- Available seats exclude the `held_tickets` in active checkouts. Zero holds
+  and payment totals with no matching records are omitted.
 - Current ticket prices do not recalculate stored booking totals. Free confirmed
   bookings contribute tickets and a zero booking value.
 - Only the requested event contributes to the summary. Past and sold-out events
@@ -396,8 +398,8 @@ Cancellation closes sales, blocks edits and seat additions, and moves all
 confirmed bookings to cancelled in the same transaction. Those bookings have
 `cancelled_by_event: true`. Earlier customer cancellations remain unchanged.
 My bookings shows a notice for affected bookings until the scheduled start.
-Original totals remain available for reporting. The app does not collect
-payments, issue refunds or send email.
+Original totals remain available for reporting. Cancellation releases active
+holds and records [simulated refunds](checkout.md). No money moves or email is sent.
 
 Upcoming lists and dashboard totals exclude cancelled events. Search with
 `status=cancelled` to review them or `status=all` to include them in the full list.
@@ -428,7 +430,7 @@ response body is returned. It no longer appears in event listings or search.
   while deleting, and failed deletes are rolled back.
 - Missing events, including events already deleted, return `404`.
 - Concurrent deletes of the same event result in one `204` and one `404`.
-- Events without bookings can be deleted regardless of start time or available seats.
+- Deletion and edits return 409 while tickets are held at checkout.
 
 **Errors:**
 

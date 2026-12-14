@@ -21,6 +21,11 @@ authentication requirements, responses, and business rules.
 | [Event detail](api/events.md#get-apieventsid) | `GET /api/events/{id}` | Authenticated bearer token |
 | [Event updates](api/events.md#put-apieventsid) | `PUT /api/events/{id}` | Admin bearer token |
 | [Event deletion](api/events.md#delete-apieventsid) | `DELETE /api/events/{id}` | Admin bearer token |
+| [Reserve tickets](api/checkout.md) | `POST /api/events/{id}/reserve` | Authenticated bearer token |
+| [Read checkout](api/checkout.md) | `GET /api/checkout/{id}` | Hold owner |
+| [Simulate payment](api/checkout.md) | `POST /api/checkout/{id}/pay` | Hold owner |
+| [Release seats](api/checkout.md) | `POST /api/checkout/{id}/cancel` | Hold owner |
+| [Cancel event](api/events.md#post-apieventsidcancel) | `POST /api/events/{id}/cancel` | Admin bearer token |
 | [Event booking](api/bookings.md#post-apieventsidbook) | `POST /api/events/{id}/book` | Authenticated bearer token |
 | [Add event seats](api/events.md#post-apieventsidadd-seats) | `POST /api/events/{id}/add-seats` | Admin bearer token |
 | [Own bookings](api/bookings.md#get-apibookingsme) | `GET /api/bookings/me` | Authenticated bearer token |

@@ -65,7 +65,8 @@ python -m pytest tests/irl_check.py -q
 | View | Desktop | Mobile |
 | --- | --- | --- |
 | Explore | [Events](screens/explore.png) | [Events](screens/explore-mobile.png) |
-| Checkout | [Ticket selection](screens/event.png) | [Ticket selection](screens/event-mobile.png) |
+| Ticket selection | [Tickets](screens/event.png) | [Tickets](screens/event-mobile.png) |
+| Checkout | [Payment](screens/checkout.png) | [Payment](screens/checkout-mobile.png) |
 | Booking | [Confirmation](screens/receipt.png) | [Confirmation](screens/receipt-mobile.png) |
 | Admin | [Dashboard](screens/dashboard.png) | [Dashboard](screens/dashboard-mobile.png) |
 

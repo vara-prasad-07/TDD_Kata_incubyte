@@ -4,7 +4,7 @@
 
 [Live application](https://incubyteassessmentkata.netlify.app/) · [Interactive API](https://incubyte-backend-seven.vercel.app/docs) · [API reference](backend/docs/API.md) · [Assessment brief](Event%20Ticket%20Booking%20System%20Incubyte%20Assessment.pdf)
 
-IRL lets customers find events by city, name, venue, category, date and price. Customers can book multiple seats, view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
+IRL lets customers find events by city, name, venue, category, date and price. Customers can [reserve seats for up to five minutes and simulate payment](backend/docs/api/checkout.md), view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
 
 [Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
 
@@ -14,7 +14,7 @@ IRL lets customers find events by city, name, venue, category, date and price. C
 | --- | --- |
 | ![Customer event catalogue](frontend/screens/explore.png) | ![Administrator dashboard](frontend/screens/dashboard.png) |
 
-[Ticket selection](frontend/screens/event.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
+[Ticket selection](frontend/screens/event.png) · [Payment page](frontend/screens/checkout.png) · [Mobile checkout](frontend/screens/checkout-mobile.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
 
 ## Tech stack
 
@@ -42,6 +42,7 @@ The green blocks run inside one FastAPI application. [Routes](backend/app/api/) 
 `PK` = primary key · `FK` = foreign key · `UQ` = unique · `?` = nullable · `0..*` = zero or more
 
 - Each booking links one user to one event. Its `total_price` stays fixed even if the event price changes. Cancelled bookings remain in the history.
+- A reservation holds tickets until payment, cancellation or expiry. Each checkout payment links to one booking and retains its reference after a simulated refund.
 - The composite key `(user_id, key)` identifies a saved inventory request. [Retrying the same request](backend/app/services/idempotency.py) with that key returns the saved response. Reusing it for different input raises a conflict.
 
 [SQLAlchemy models](backend/app/models/) · [Database migrations](backend/migrations/)
@@ -76,7 +77,7 @@ Open [IRL on port 8088](http://localhost:8088) when the app logs `Application st
 | Customer | `customer@example.com` | `Demo1234!` |
 | Administrator | `admin@example.com` | `Demo1234!` |
 
-1. Sign in as the customer, select **All cities** and book two seats for an available event.
+1. Sign in as the customer, select **All cities** and select two seats. Click **Book tickets**, choose a payment method and click **Pay**. No real funds are transferred.
 2. Open **My bookings**, cancel the booking and check **My cancellations** under your profile.
 3. Sign in as the administrator. Open **Manage events** to add seats, then check the event's booking report.
 
@@ -171,8 +172,8 @@ Local run on 14 December 2026 with a separate PostgreSQL test database.
 
 | Suite | Result | Coverage |
 | --- | --- | --- |
-| Backend · pytest | 446 passed | 99.12% of statements |
-| Frontend · Vitest | 54 passed | 89.33% of lines |
+| Backend · pytest | 454 passed in coverage run, 2 additional tests passed separately | 98.49% of statements |
+| Frontend · Vitest | 60 passed | 89.31% of lines |
 
 To reproduce the results, stop the development servers and use the two terminals from the manual setup. Database integration tests skip when `TEST_DATABASE_URL` is missing. The test user needs permission to create schemas in `tickets_test`.
 
