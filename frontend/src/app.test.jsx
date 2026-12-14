@@ -1202,3 +1202,15 @@ it("allows retry after a declined payment without revealing a ticket", async () 
   expect(screen.queryByText("Payment successful!")).toBeNull();
   expect(pay.disabled).toBe(false);
 });
+
+it("refreshes inventory when a buyer returns while seats are held elsewhere", async () => {
+  const responses = { "/api/events/1": event };
+  start("/events/1", responses);
+  await screen.findByRole("button", { name: "Book tickets" });
+  responses["/api/events/1"] = { ...event, seats_available: 0 };
+  fireEvent.focus(window);
+  expect((await screen.findByRole("button", { name: "Sold out" })).disabled).toBe(true);
+  responses["/api/events/1"] = event;
+  fireEvent.focus(window);
+  expect((await screen.findByRole("button", { name: "Book tickets" })).disabled).toBe(false);
+});
