@@ -467,6 +467,7 @@ it.each([false, true])(
     const responses = {
       "/api/auth/login": { access_token: "new-session" },
       "/api/auth/register": { id: 2 },
+      "/api/auth/verify-email": { access_token: "new-session" },
       "/api/auth/me": { email: "guest@example.com", is_admin: false },
       "/api/events/categories": ["Concert"],
       "/api/events?page=1": page([]),
@@ -493,6 +494,13 @@ it.each([false, true])(
         name: signup ? "Create account" : "Sign in",
       }),
     );
+    if (signup) {
+      const code = await screen.findByLabelText("Verification code");
+      expect(sessionStorage.getItem("irl")).toBeNull();
+      await user.click(code);
+      await user.paste("012345");
+      await user.click(screen.getByRole("button", { name: "Verify email" }));
+    }
     await screen.findByText("No upcoming events");
     const welcome = document.querySelector(".welcomeScreen");
     expect(welcome?.querySelector("img").getAttribute("src")).toBe(
@@ -1217,4 +1225,24 @@ it("refreshes inventory when a buyer returns while seats are held elsewhere", as
   expect(
     (await screen.findByRole("button", { name: "Book tickets" })).disabled,
   ).toBe(false);
+});
+
+it("requires a reset code and returns to sign-in without issuing a session", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (url.endsWith("/reset-password")) return new Response(null, {status:204});
+    return Response.json(url.endsWith("/verify-reset-code") ? {reset_token:"grant"} : {detail:"sent"});
+  }));
+  render(<MemoryRouter initialEntries={["/login"]}><App /></MemoryRouter>);
+  await user.click(screen.getByText("Forgot password?"));
+  await user.type(screen.getByLabelText("Email address"), "buyer@example.com");
+  await user.click(screen.getByText("Send code"));
+  await user.type(await screen.findByLabelText("Verification code"), "456123");
+  await user.click(screen.getByText("Verify code"));
+  await user.type(await screen.findByLabelText("New password"), "updated12");
+  await user.type(screen.getByLabelText("Confirm password"), "updated12");
+  await user.click(screen.getByRole("button",{name:"Reset password"}));
+  await screen.findByText(/Password updated/);
+  expect(sessionStorage.getItem("irl")).toBeNull();
+  expect(fetch).toHaveBeenLastCalledWith("/api/auth/reset-password", expect.objectContaining({body:expect.stringContaining("grant")}));
 });
