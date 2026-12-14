@@ -75,10 +75,23 @@ it("shows the IRL loader until the event arrives", async () => {
   await screen.findByRole("button", { name: "Add ticket" });
   expect(screen.queryByAltText("Loading")).toBeNull();
 });
+function checkoutData(seconds = 300) {
+  return {
+    event,
+    id: 4,
+    status: "active",
+    tickets: 2,
+    total_price: "20.30",
+    server_time: new Date().toISOString(),
+    expires_at: new Date(Date.now() + seconds * 1000).toISOString(),
+  };
+}
 it("limits quantity and sends only the selected count", async () => {
   const user = start("/events/1", {
     "/api/events/1": event,
-    "/api/events/1/book": { id: 4 },
+    "/api/events/1/reserve": { id: 4 },
+    "/api/checkout/4": checkoutData(),
+    "/api/checkout/4/pay": { booking_id: 4 },
     "/api/bookings/4": {
       id: 4,
       event,
@@ -93,8 +106,19 @@ it("limits quantity and sends only the selected count", async () => {
     true,
   );
   expect(screen.queryByAltText("Booking successful")).toBeNull();
-  await user.click(screen.getByText("Confirm booking"));
-  await screen.findByText("Preparing your tickets\u2026");
+  await user.click(screen.getByText("Book tickets"));
+  await screen.findByRole("heading", { name: "Checkout" });
+  expect(screen.queryByText("Payment successful!")).toBeNull();
+  await user.click(screen.getByLabelText(/Wallet/));
+  await user.click(screen.getByRole("button", { name: /Pay .*20.30/ }));
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/checkout/4/pay",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ method: "wallet" }),
+    }),
+  );
+  await screen.findByText("Payment successful!");
   expect(screen.queryByText("Booking confirmed")).toBeNull();
   const animation = screen.queryByAltText("Booking successful");
   expect(animation).not.toBeNull();
@@ -114,7 +138,7 @@ it("limits quantity and sends only the selected count", async () => {
   await screen.findByText("Booking confirmed");
   expect(screen.queryByAltText("Booking successful")).toBeNull();
   expect(fetch).toHaveBeenCalledWith(
-    "/api/events/1/book",
+    "/api/events/1/reserve",
     expect.objectContaining({ method: "POST", body: '{"tickets":2}' }),
   );
 });
@@ -252,7 +276,9 @@ it("uses a static check when the customer prefers reduced motion", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const user = start("/events/1", {
     "/api/events/1": event,
-    "/api/events/1/book": { id: 4 },
+    "/api/events/1/reserve": { id: 4 },
+    "/api/checkout/4": checkoutData(),
+    "/api/checkout/4/pay": { booking_id: 4 },
     "/api/bookings/4": {
       id: 4,
       event,
@@ -263,14 +289,15 @@ it("uses a static check when the customer prefers reduced motion", async () => {
     },
   });
   await screen.findByText("1 ticket \u00d7 $10.15");
-  await user.click(screen.getByText("Confirm booking"));
+  await user.click(screen.getByText("Book tickets"));
+  await user.click(await screen.findByRole("button", { name: /Pay / }));
   await screen.findByText("Booking confirmed");
   expect(screen.queryByAltText("Booking successful")).toBeNull();
   expect(document.querySelector(".successMark svg")).not.toBeNull();
 });
 it("holds the neutral loader for a slow request and returns to checkout on failure", async () => {
   const user = start("/events/1", { "/api/events/1": event });
-  const confirm = await screen.findByText("Confirm booking");
+  const confirm = await screen.findByText("Book tickets");
   let finish;
   fetch.mockImplementationOnce(
     () =>
@@ -279,14 +306,14 @@ it("holds the neutral loader for a slow request and returns to checkout on failu
       }),
   );
   await user.click(confirm);
-  await screen.findByText("Confirming your booking\u2026");
+  await screen.findByText("Reserving your seats\u2026");
   expect(screen.queryByAltText("Booking successful")).toBeNull();
   expect(screen.queryByText("Booking confirmed")).toBeNull();
   expect(confirm.disabled).toBe(true);
   finish(Response.json({ detail: "Not enough seats" }, { status: 409 }));
   await screen.findByText("Not enough seats");
   expect(document.querySelector(".bookingProgress")).toBeNull();
-  expect(screen.getByText("Confirm booking").disabled).toBe(false);
+  expect(screen.getByText("Book tickets").disabled).toBe(false);
 });
 it.each([true, false])(
   "only animates a successful cancellation (success %s)",
@@ -475,7 +502,7 @@ it.each([false, true])(
   },
 );
 const inventoryForms = [
-  ["/events/1", "Confirm booking", "book"],
+  ["/events/1", "Book tickets", "reserve"],
   ["/admin/1", "Add seats", "add-seats"],
 ];
 async function openInventoryForm(path, label, action) {
@@ -524,7 +551,7 @@ it.each(inventoryForms)(
 );
 it("uses a new key when the customer changes quantity after a timeout", async () => {
   const user = start("/events/1", { "/api/events/1": event });
-  const button = await screen.findByText("Confirm booking");
+  const button = await screen.findByText("Book tickets");
   fetch
     .mockRejectedValueOnce(Error("timeout"))
     .mockRejectedValueOnce(Error("timeout"));
@@ -533,7 +560,7 @@ it("uses a new key when the customer changes quantity after a timeout", async ()
   await user.click(screen.getByRole("button", { name: "Add ticket" }));
   await user.click(button);
   const keys = fetch.mock.calls
-    .filter(([url]) => url.endsWith("/book"))
+    .filter(([url]) => url.endsWith("/reserve"))
     .map(([, options]) => options.headers["Idempotency-Key"]);
   expect(new Set(keys).size).toBe(2);
 });
@@ -553,9 +580,9 @@ it.each([
         .textContent,
     ).toBe(amount);
     fetch.mockRejectedValueOnce(Error("offline"));
-    await user.click(screen.getByText("Confirm booking"));
+    await user.click(screen.getByText("Book tickets"));
     expect(fetch).toHaveBeenCalledWith(
-      "/api/events/1/book",
+      "/api/events/1/reserve",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ tickets }),
@@ -566,14 +593,16 @@ it.each([
 it("keeps checkout usable after invalid quantities and blocks invalid submits", async () => {
   start("/events/1", { "/api/events/1": event });
   const quantity = await screen.findByLabelText("Quantity");
-  const confirm = screen.getByText("Confirm booking");
+  const confirm = screen.getByText("Book tickets");
   for (const value of ["", "0", "-1", "1.5", "3"]) {
     fireEvent.change(quantity, { target: { value } });
     expect(confirm.disabled).toBe(true);
     expect(screen.getByRole("alert").textContent).toContain("whole number");
     fireEvent.submit(quantity.form);
   }
-  expect(fetch.mock.calls.some(([url]) => url.endsWith("/book"))).toBe(false);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/reserve"))).toBe(
+    false,
+  );
   fireEvent.change(quantity, { target: { value: "2" } });
   expect(confirm.disabled).toBe(false);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -582,7 +611,7 @@ it("refreshes a stale checkout and waits for confirmation at the new price", asy
   const user = start("/events/1", {
     "/api/events/1": { ...event, revision: "old" },
   });
-  const confirm = await screen.findByText("Confirm booking");
+  const confirm = await screen.findByText("Book tickets");
   fetch
     .mockResolvedValueOnce(
       Response.json({ detail: "Review the updated price." }, { status: 409 }),
@@ -593,7 +622,7 @@ it("refreshes a stale checkout and waits for confirmation at the new price", asy
   await user.click(confirm);
   await screen.findByText("Review the updated price.");
   const bookings = () =>
-    fetch.mock.calls.filter(([url]) => url.endsWith("/book"));
+    fetch.mock.calls.filter(([url]) => url.endsWith("/reserve"));
   expect(bookings()).toHaveLength(1);
   expect(bookings()[0][1].headers["Event-Revision"]).toBe("old");
   expect(screen.getAllByText("$35").length).toBeGreaterThan(0);
@@ -667,21 +696,21 @@ it("recovers a sold-out booking after refresh using the original revision and qu
   let user = reopenInventory(path);
   await user.click(await screen.findByLabelText("Add ticket"));
   fetch.mockRejectedValueOnce(Error("offline"));
-  await user.click(screen.getByText("Confirm booking"));
+  await user.click(screen.getByText("Book tickets"));
   await screen.findByText(/Connection lost/);
-  const original = lastInventoryRequest("book");
+  const original = lastInventoryRequest("reserve");
   user = reopenInventory(path, 7, {
     ...event,
     seats_available: 0,
     revision: "changed",
   });
-  const retry = await screen.findByText("Retry booking (2 tickets)");
+  const retry = await screen.findByText("Retry reservation (2 tickets)");
   expect(
     fetch.mock.calls.some(([, options]) => options.method === "POST"),
   ).toBe(false);
   fetch.mockImplementationOnce(() => new Promise(() => {}));
   await user.click(retry);
-  const replay = lastInventoryRequest("book");
+  const replay = lastInventoryRequest("reserve");
   expect(replay.headers).toEqual(original.headers);
   expect(replay.body).toBe('{"tickets":2}');
 });
@@ -705,13 +734,13 @@ it("isolates pending seats by account and retires the key after success", async 
 it("retires rejected requests across refresh but keeps server failures retryable", async () => {
   async function submit(status) {
     const user = reopenInventory("/events/1");
-    const button = await screen.findByText("Confirm booking");
+    const button = await screen.findByText("Book tickets");
     fetch.mockResolvedValueOnce(
       Response.json({ detail: "Request failed" }, { status }),
     );
     await user.click(button);
     await screen.findByText("Request failed");
-    return lastInventoryRequest("book").headers["Idempotency-Key"];
+    return lastInventoryRequest("reserve").headers["Idempotency-Key"];
   }
   const key = await submit(503);
   expect(await submit(409)).toBe(key);
@@ -720,7 +749,7 @@ it("retires rejected requests across refresh but keeps server failures retryable
 
 it("does not send an unprotected booking when retry storage is full", async () => {
   const user = reopenInventory("/events/1");
-  const button = await screen.findByText("Confirm booking");
+  const button = await screen.findByText("Book tickets");
   const write = vi
     .spyOn(Storage.prototype, "setItem")
     .mockImplementation(() => {
@@ -729,7 +758,9 @@ it("does not send an unprotected booking when retry storage is full", async () =
   try {
     await user.click(button);
     await screen.findByText(/No request was sent/);
-    expect(fetch.mock.calls.some(([url]) => url.endsWith("/book"))).toBe(false);
+    expect(fetch.mock.calls.some(([url]) => url.endsWith("/reserve"))).toBe(
+      false,
+    );
   } finally {
     write.mockRestore();
   }
@@ -1133,4 +1164,40 @@ it("links affected customers to organizer-cancelled tickets", async () => {
   );
   await screen.findByText("Event cancelled by organizer");
   expect(screen.queryByText("Cancel booking")).toBeNull();
+});
+
+it("resumes the server countdown and releases seats on cancel", async () => {
+  const user = start("/checkout/4", {
+    "/api/events/categories": [],
+    "/api/events?page=1": page([]),
+    "/api/checkout/4": checkoutData(72),
+    "/api/checkout/4/cancel": { status: "cancelled" },
+    "/api/events/1": event,
+  });
+  expect((await screen.findByRole("timer")).textContent).toMatch(/01:1[12]/);
+  await user.click(screen.getByText("Cancel checkout"));
+  await screen.findByText("Book tickets");
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/checkout/4/cancel",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+it("sends expired checkouts back to the event without paying", async () => {
+  start("/checkout/4", {
+    "/api/checkout/4": { ...checkoutData(-1), status: "expired" },
+    "/api/events/1": event,
+  });
+  await screen.findByText(/Your seat hold expired/);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/pay"))).toBe(false);
+});
+it("allows retry after a declined payment without revealing a ticket", async () => {
+  const user = start("/checkout/4", { "/api/checkout/4": checkoutData() });
+  const pay = await screen.findByRole("button", { name: /Pay / });
+  fetch.mockResolvedValueOnce(
+    Response.json({ detail: "Payment declined" }, { status: 402 }),
+  );
+  await user.click(pay);
+  await screen.findByText("Payment declined");
+  expect(screen.queryByText("Payment successful!")).toBeNull();
+  expect(pay.disabled).toBe(false);
 });
