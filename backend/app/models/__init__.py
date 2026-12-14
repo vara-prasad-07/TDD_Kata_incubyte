@@ -5,5 +5,15 @@ from .checkout import Payment, Reservation
 from .event import Event
 from .idempotency import IdempotencyResult
 from .user import User
+from .verification import EmailVerification
 
-__all__ = ["User", "Event", "Booking", "BookingStatus", "IdempotencyResult", "Payment", "Reservation"]
+__all__ = [
+    "EmailVerification",
+    "User",
+    "Event",
+    "Booking",
+    "BookingStatus",
+    "IdempotencyResult",
+    "Payment",
+    "Reservation",
+]

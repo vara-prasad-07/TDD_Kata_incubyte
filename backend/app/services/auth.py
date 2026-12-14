@@ -59,11 +59,12 @@ def register_user(session: Session, registration: RegisterRequest) -> User:
         email=str(registration.email),
         password_hash=password_hasher.hash(registration.password.get_secret_value()),
         is_admin=False,
+        email_verified_at=None,
     )
     session.add(user)
     try:
         # The unique constraint arbitrates concurrent requests; a precheck cannot.
-        session.commit()
+        session.flush()
     except IntegrityError as error:
         session.rollback()
         if (

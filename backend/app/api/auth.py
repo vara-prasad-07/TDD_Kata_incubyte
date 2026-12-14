@@ -2,7 +2,15 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -10,6 +18,9 @@ from app.api.dependencies import get_current_user, get_jwt_config
 from app.models import User
 from app.schemas.auth import (
     CurrentUserResponse,
+    EmailCode,
+    EmailRequest,
+    ResetPassword,
     LoginRequest,
     PasswordChange,
     PasswordCheck,
@@ -25,6 +36,16 @@ from app.services.auth import (
     matches_password,
     register_user,
 )
+from app.services.mail import Sender, deliver, get_sender
+from app.services.verification import consume, issue, locked_user, reset_password
+
+DB = Annotated[Session, Depends(get_db)]
+Mail = Annotated[Sender, Depends(get_sender)]
+Settings = Annotated[JwtSettings, Depends(get_jwt_config)]
+
+
+def source(request: Request):
+    return request.client.host if request.client else "unknown"
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -51,14 +72,29 @@ def current_account(
     "/register",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": "Email already registered"}},
+    responses={
+        409: {"description": "Email already registered"},
+        503: {"description": "Email unavailable"},
+    },
 )
 def register(
     registration: RegisterRequest,
-    session: Annotated[Session, Depends(get_db)],
+    session: DB,
+    request: Request,
+    sender: Mail,
+    settings: Settings,
 ):
     try:
-        return register_user(session, registration)
+        user = register_user(session, registration)
+        code = issue(session, user, "signup", source(request), settings)
+        if not code:
+            raise HTTPException(429, "Too many requests. Try again later.")
+        if not deliver(sender, user.email, "signup", code):
+            raise HTTPException(
+                503, "Could not send the verification email. Please try again."
+            )
+        session.commit()
+        return user
     except EmailAlreadyRegisteredError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Email already registered."
@@ -86,6 +122,8 @@ def login(
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user.email_verified_at is None:
+        raise HTTPException(403, "Verify your email before signing in.")
     return issue_token(response, user.id, user.session_version, settings)
 
 
@@ -122,3 +160,80 @@ def update_password(
     if version is None:
         raise HTTPException(400, "Current password is incorrect.")
     return issue_token(response, user.id, version, settings)
+
+
+def request_code(email, purpose, request, session, sender, settings, tasks):
+    user = locked_user(session, email)
+    if user and (purpose == "reset" or user.email_verified_at is None):
+        code = issue(session, user, purpose, source(request), settings)
+        if code:
+            tasks.add_task(deliver, sender, email, purpose, code)
+    session.commit()
+    return {"detail": "If eligible, you will receive a code shortly."}
+
+
+@router.post("/resend-code", status_code=202)
+def resend(
+    details: EmailRequest,
+    request: Request,
+    session: DB,
+    sender: Mail,
+    settings: Settings,
+    tasks: BackgroundTasks,
+):
+    return request_code(
+        details.email, "signup", request, session, sender, settings, tasks
+    )
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot(
+    details: EmailRequest,
+    request: Request,
+    session: DB,
+    sender: Mail,
+    settings: Settings,
+    tasks: BackgroundTasks,
+):
+    return request_code(
+        details.email, "reset", request, session, sender, settings, tasks
+    )
+
+
+@router.post("/verify-email", response_model=TokenResponse)
+def verify_email(
+    details: EmailCode, response: Response, session: DB, settings: Settings
+):
+    user = locked_user(session, details.email)
+    if not consume(session, user, "signup", details.code, settings):
+        raise HTTPException(
+            400, "Invalid or expired code. Try again or request a new one."
+        )
+    return issue_token(response, user.id, user.session_version, settings)
+
+
+@router.post("/verify-reset-code")
+def verify_reset(
+    details: EmailCode, response: Response, session: DB, settings: Settings
+):
+    user = locked_user(session, details.email)
+    token = consume(session, user, "reset", details.code, settings)
+    if not token:
+        raise HTTPException(
+            400, "Invalid or expired code. Try again or request a new one."
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return {"reset_token": token}
+
+
+@router.post("/reset-password", status_code=204, response_class=Response)
+def reset(
+    details: ResetPassword,
+    session: DB,
+    settings: Settings,
+    sender: Mail,
+    tasks: BackgroundTasks,
+):
+    if not reset_password(session, details, settings):
+        raise HTTPException(400, "Reset authorization expired. Request another code.")
+    tasks.add_task(deliver, sender, details.email, "changed")

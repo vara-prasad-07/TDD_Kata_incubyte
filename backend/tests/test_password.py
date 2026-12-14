@@ -10,6 +10,9 @@ def account(auth_api):
     client, sessions = auth_api
     credentials = {"email": "member@example.com", "password": "original-secret"}
     user_id = client.post("/api/auth/register", json=credentials).json()["id"]
+    assert client.post("/api/auth/verify-email", json={
+        "email": credentials["email"], "code": client.outbox[-1][2],
+    }).status_code == 200
     token = client.post("/api/auth/login", json=credentials).json()["access_token"]
     return client, sessions, user_id, credentials, {"Authorization": "Bearer " + token}
 

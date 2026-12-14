@@ -14,6 +14,7 @@ from app.db.connection import create_db_engine
 from app.models import Event, User
 from app.security import create_access_token, get_jwt_settings
 from main import app
+from app.services.mail import get_sender
 
 
 @pytest.fixture
@@ -42,10 +43,14 @@ def empty_api(monkeypatch):
                         raise
 
             app.dependency_overrides[get_db] = test_db
+            outbox = []
+            app.dependency_overrides[get_sender] = lambda: lambda *msg: outbox.append(msg)
             with TestClient(app) as client:
+                client.outbox = outbox
                 yield client, sessions, bound, schema
         finally:
             app.dependency_overrides.pop(get_db, None)
+            app.dependency_overrides.pop(get_sender, None)
             with engine.begin() as connection:
                 connection.execute(DropSchema(schema, cascade=True))
     finally:

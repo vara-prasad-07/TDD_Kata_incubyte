@@ -23,6 +23,9 @@ def register(client):
         "email": "guest@example.com", "password": PASSWORD,
     })
     assert response.status_code == 201
+    assert client.post("/api/auth/verify-email", json={
+        "email": "guest@example.com", "code": client.outbox[-1][2],
+    }).status_code == 200
     return response.json()["id"]
 
 

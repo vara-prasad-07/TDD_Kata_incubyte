@@ -21,6 +21,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://irl:irl_local_demo@db:5432/irl_demo
+      GMAIL_ADDRESS: ${GMAIL_ADDRESS:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
     ports:
       - "127.0.0.1:${IRL_PORT:-8088}:8000"
     healthcheck:

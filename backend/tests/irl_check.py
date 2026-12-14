@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 def test_ui(auth_api):
     screens = Path(os.getenv("IRL_SCREEN_DIR") or Path(__file__).resolve().parents[2] / "frontend" / "screens")
     screens.mkdir(exist_ok=True)
-    _, sessions = auth_api
+    client, sessions = auth_api
     password = secrets.token_hex(10)
     with sessions.begin() as db:
         seed(db)
@@ -71,6 +71,10 @@ def test_ui(auth_api):
             fill("password", password)
             fill("confirm", password)
             click("Create account")
+            p.get_by_label("Verification code").wait_for()
+            shot("verification-mobile")
+            p.get_by_label("Verification code").fill(client.outbox[-1][2])
+            click("Verify email")
             check_welcome("welcome-mobile")
             click("All cities")
             p.locator(".card").first.wait_for()
@@ -160,6 +164,19 @@ def test_ui(auth_api):
             p.set_viewport_size(dict(width=1366, height=850))
             p.get_by_role("link", name="My profile").click()
             click("Sign out")
+            click("Forgot password?")
+            fill("email", "guest@example.com")
+            click("Send code")
+            p.get_by_label("Verification code").wait_for()
+            shot("reset-code")
+            assert client.outbox[-1][1] == "reset"
+            p.get_by_label("Verification code").fill(client.outbox[-1][2])
+            click("Verify code")
+            replacement = secrets.token_hex(10)
+            fill("password", replacement)
+            fill("confirm", replacement)
+            click("Reset password")
+            p.get_by_text("Password updated.", exact=False).wait_for()
             fill("email", "admin@example.com")
             fill("password", password)
             click("Sign in")

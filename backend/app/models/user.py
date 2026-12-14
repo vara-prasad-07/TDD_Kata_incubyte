@@ -34,6 +34,12 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # Trusted accounts provisioned directly (admin and demo). Public registration
+    # explicitly stores NULL until a code is verified.
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True).evaluates_none(), default=func.now()
+    )
+
     bookings: Mapped[list[Booking]] = relationship(
         back_populates="user", passive_deletes="all"
     )

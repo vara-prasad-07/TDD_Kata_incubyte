@@ -115,6 +115,9 @@ def test_registered_user_can_login_and_fetch_account(auth_api):
     credentials = {"email": "  GUEST@Example.COM  ", "password": "a long enough password"}
     registration = client.post("/api/auth/register", json=credentials)
     assert registration.status_code == 201
+    assert client.post("/api/auth/verify-email", json={
+        "email": credentials["email"], "code": client.outbox[-1][2],
+    }).status_code == 200
     login = client.post("/api/auth/login", json=credentials)
     assert login.status_code == 200
     response = client.get(

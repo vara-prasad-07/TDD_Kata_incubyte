@@ -153,3 +153,17 @@ def test_repeated_upgrade_keeps_a_paid_checkout_and_legacy_bookings(legacy_api):
     summary = client.get("/api/admin/events/1/summary", headers=headers).json()
     assert summary["paid_total"] == "39.90"
     assert summary["confirmed_booking_value"] == "79.80"
+
+
+def test_upgrade_trusts_legacy_users_only_once(legacy_api):
+    _, sessions, engine, schema, _ = legacy_api
+    upgrade(engine, schema)
+    with sessions.begin() as db:
+        assert db.get(User, 1).email_verified_at is not None
+        pending = User(email="pending@example.com", password_hash="unused", email_verified_at=None)
+        db.add(pending)
+        db.flush()
+        pending_id = pending.id
+    upgrade(engine, schema)
+    with sessions() as db:
+        assert db.get(User, pending_id).email_verified_at is None
