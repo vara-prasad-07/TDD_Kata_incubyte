@@ -104,3 +104,22 @@ def test_concurrent_buyers_and_organizer_cancellation(shop):
     assert client.get(path, headers=headers).json()["status"] == "cancelled"
     assert client.post(path + "/pay", headers=headers, json={"method": "wallet"}).status_code == 409
     assert reserve(client, url, buyer).status_code == 409
+
+
+def test_hold_preserves_quote_and_allows_sales_of_remaining_seats(shop):
+    client, _, admin, buyer, url = shop
+    event = client.get(url, headers=buyer).json()
+    stale = {**buyer, "Event-Revision": "stale"}
+    assert reserve(client, url, stale, 2).status_code == 409
+    current = {**buyer, "Event-Revision": event["revision"]}
+    hold = reserve(client, url, current, 2)
+    assert hold.status_code == 201
+    changes = {key: event[key] for key in ("event_code", "name", "category", "venue", "starts_at")}
+    changes["ticket_price"] = "100.00"
+    assert client.put(url, headers=admin, json=changes).status_code == 409
+    added = client.post(url + "/add-seats", headers=admin, json={"seats": 1})
+    assert added.json()["seats_available"] == 4
+    assert client.post(url + "/book", headers=admin, json={"tickets": 4}).status_code == 201
+    path = f"/api/checkout/{hold.json()['id']}/pay"
+    assert client.post(path, headers=buyer, json={"method": "bank"}).status_code == 200
+    assert client.get(url, headers=admin).json()["seats_available"] == 0

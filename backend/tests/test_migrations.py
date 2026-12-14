@@ -139,3 +139,17 @@ def test_city_upgrade_keeps_existing_events_unassigned(legacy_api):
         assert session.get(Event, 1).city is None
     indexes = inspect(engine).get_indexes("events", schema=schema)
     assert "ix_events_city_start_id" in {index["name"] for index in indexes}
+
+
+def test_repeated_upgrade_keeps_a_paid_checkout_and_legacy_bookings(legacy_api):
+    client, _, engine, schema, headers = legacy_api
+    upgrade(engine, schema)
+    hold = client.post("/api/events/1/reserve", headers=headers, json={"tickets": 2})
+    path = f"/api/checkout/{hold.json()['id']}"
+    result = client.post(path + "/pay", headers=headers, json={"method": "wallet"})
+    assert result.status_code == 200
+    upgrade(engine, schema)
+    assert client.get(path, headers=headers).json()["status"] == "paid"
+    summary = client.get("/api/admin/events/1/summary", headers=headers).json()
+    assert summary["paid_total"] == "39.90"
+    assert summary["confirmed_booking_value"] == "79.80"
