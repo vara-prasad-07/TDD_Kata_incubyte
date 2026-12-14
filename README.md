@@ -6,7 +6,7 @@
 
 IRL lets customers find events by city, name, venue, category, date and price. Customers can [reserve seats for up to five minutes and simulate payment](backend/docs/api/checkout.md), view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
 
-[Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [Challenges](#challenges) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
+[Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [System architecture](#system-architecture) · [Tech stack](#tech-stack) · [Database schema](#database-schema) · [Challenges](#challenges) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
 
 ## Screenshots
 
@@ -15,6 +15,29 @@ IRL lets customers find events by city, name, venue, category, date and price. C
 | ![Customer event catalogue](frontend/screens/explore.png) | ![Administrator dashboard](frontend/screens/dashboard.png) |
 
 [Ticket selection](frontend/screens/event.png) · [Payment page](frontend/screens/checkout.png) · [Mobile checkout](frontend/screens/checkout-mobile.png) · [Booking confirmation](frontend/screens/receipt.png) · [My bookings](frontend/screens/wallet.png) · [Mobile catalogue](frontend/screens/explore-mobile.png) · [Mobile dashboard](frontend/screens/dashboard-mobile.png)
+
+## System architecture
+
+### How a customer books two concert tickets
+
+Imagine an organizer puts **10 seats** on sale. You want **2 tickets**. Follow the numbered steps down the left. The right side shows what the organizer sees and what happens if you can’t complete the booking.
+
+![An organizer publishes a concert. A customer signs in, selects two tickets and starts checkout. IRL checks availability, holds the seats and confirms the booking after simulated payment. Side paths show sold-out seats, expiry, retries and cancellations.](docs/diagrams/booking-flow.drawio.svg)
+
+**Why does the seat count change before you pay?** While you check out, other customers see **8 seats available**. If you pay, the two tickets are yours. If you cancel checkout or the timer runs out, the count returns to **10**, assuming nobody else booked and the event is still open. The hold ends after five minutes or at showtime, whichever comes first.
+
+### What happens when you click Book tickets?
+
+Follow the purple arrows from your browser to the database, then the green arrows back to your screen. The blue path shows how IRL sends email codes during signup and password recovery.
+
+![The website sends a ticket request to the booking service. The service checks and saves seat availability in the shared database, then sends the result back to the website. Gmail delivers account verification codes.](docs/diagrams/architecture.drawio.svg)
+
+- **The website** shows you the countdown and your tickets. It gives organizers a dashboard to add seats, review sales and cancel an event.
+- **The booking service** decides whether the seats are yours to book. Even if two people click at the same moment, only one can hold the last seat.
+- **The database** keeps the customer receipt and the organizer’s report in sync. When payment succeeds, IRL saves the booking, the simulated payment and the seat count together.
+- **Email** verifies new accounts and helps people reset forgotten passwords. The local judge demo skips email, so you can try booking without setting up Gmail.
+
+For implementation details, see the [checkout page](frontend/src/Checkout.jsx), [booking rules](backend/app/api/checkout.py), [account verification](backend/docs/api/auth.md#email-verification-and-recovery) and [admin reports](backend/app/api/admin_events.py).
 
 ## Tech stack
 
@@ -26,18 +49,6 @@ IRL lets customers find events by city, name, venue, category, date and price. C
 | Data | PostgreSQL, SQLAlchemy 2, psycopg 3, [SQL migrations](backend/migrations/) |
 | Testing and CI | pytest, Vitest, React Testing Library, Ruff, ESLint, GitHub Actions |
 | Deployment | Netlify, Vercel and Neon for the hosted app. Docker Compose with PostgreSQL 16 for the local demo |
-
-## System architecture
-
-![The React checkout calls FastAPI through Netlify. FastAPI handles reservations and simulated payments using SQLAlchemy and PostgreSQL.](docs/diagrams/architecture.drawio.svg)
-
-Netlify serves React and forwards `/api/*` requests to FastAPI on Vercel. The green blocks run in the same FastAPI application. In the Docker demo, FastAPI serves both the UI and the API.
-
-1. **Reserve.** When a customer selects **Book tickets**, the [checkout API](backend/app/api/checkout.py) locks the event row, checks the price and availability, and holds the selected seats for up to five minutes or until the event starts, whichever comes first.
-2. **Review.** The [payment page](frontend/src/Checkout.jsx) uses the server time and reservation deadline to display the countdown. It offers UPI, card, net banking and wallet simulations. No payment provider or banking credentials are involved.
-3. **Pay.** FastAPI checks the hold again. On success, one PostgreSQL transaction creates the booking, records the payment, links the reservation and deducts the seats. React shows the success animation after confirmation. A declined payment leaves the original deadline in place.
-
-**Account access.** In production, FastAPI sends a six-digit email code before granting a new customer access. **Forgot password?** uses a separate code and a single-use reset credential. Successful resets close existing sessions. [Email API](backend/docs/api/auth.md#email-verification-and-recovery)
 
 ## Database schema
 
