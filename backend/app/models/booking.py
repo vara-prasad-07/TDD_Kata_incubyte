@@ -59,6 +59,6 @@ class Booking(Base):
         server_default=BookingStatus.CONFIRMED.value,
     )
 
-    payment: Mapped[Payment | None] = relationship(lazy="selectin")
+    payment: Mapped[Payment | None] = relationship()
     user: Mapped[User] = relationship(back_populates="bookings")
     event: Mapped[Event] = relationship(back_populates="bookings")

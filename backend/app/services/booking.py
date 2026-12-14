@@ -77,7 +77,7 @@ def get_user_bookings(session: Session, user_id: int, filters: HistoryRequest):
         _booking_order,
         page,
         size,
-        eager=lambda row: joinedload(row.event),
+        eager=lambda row: (joinedload(row.event), joinedload(row.payment)),
     )
     affected = counts.pop("affected")
     total = counts[filters.group] if filters.group else sum(counts.values())
@@ -110,7 +110,7 @@ def get_event_bookings(
         _booking_order,
         page,
         page_size,
-        eager=lambda row: joinedload(row.user).load_only(User.id, User.email),
+        eager=lambda row: (joinedload(row.user).load_only(User.id, User.email), joinedload(row.payment)),
     )
     if result is None:
         raise EventNotFoundError

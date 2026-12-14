@@ -20,7 +20,7 @@ def read_page(session, model, statement, summary, order, page, page_size, eager=
         .order_by(*order(item))
     )
     if eager:
-        query = query.options(eager(item))
+        query = query.options(*eager(item))
     rows = session.execute(query).all()
     if not rows:
         return None
