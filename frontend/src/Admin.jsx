@@ -123,6 +123,9 @@ export function Report({ id }) {
               "Confirmed tickets": s.confirmed_tickets,
               "Cancelled tickets": s.cancelled_tickets,
               "Confirmed value": money(s.confirmed_booking_value),
+              "Held at checkout": s.held_tickets ?? 0,
+              "Simulated payments": money(s.paid_total ?? 0),
+              "Simulated refunds": money(s.refunded_total ?? 0),
             }).map(([label, n]) => (
               <div key={label} className="panel">
                 <p>{label}</p>
@@ -158,6 +161,12 @@ export function Report({ id }) {
               <div key={b.id} className="row panel">
                 <div>
                   <b>{b.customer.email}</b>
+                  {b.payment && (
+                    <p>
+                      Simulated · {b.payment.method.toUpperCase()} ·{" "}
+                      {b.payment.status}
+                    </p>
+                  )}
                   <p>
                     IRL-{b.id} · {when(b.booked_at)}
                   </p>

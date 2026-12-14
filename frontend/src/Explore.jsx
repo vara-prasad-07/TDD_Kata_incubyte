@@ -6,6 +6,7 @@ import {
   useParams,
   useSearchParams,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import {
   Armchair,
@@ -445,7 +446,7 @@ function Order({ initial, userId }) {
   useClock();
   const [event, set] = useState(initial);
   const path = "/events/" + event.id;
-  const { post, pending } = useInventoryPost(userId, path + "/book");
+  const { post, pending } = useInventoryPost(userId, path + "/reserve");
   const [quantity, change] = useState(() =>
     String(pending.at(-1)?.data.tickets ?? 1),
   );
@@ -464,11 +465,8 @@ function Order({ initial, userId }) {
   function submit(tickets) {
     run(async () => {
       try {
-        const booking = await post({ tickets }, event.revision);
-        nav("/bookings/" + booking.id, {
-          replace: true,
-          state: { created: booking.id },
-        });
+        const hold = await post({ tickets }, event.revision);
+        nav("/checkout/" + hold.id);
       } catch (err) {
         if (err.status === 409) {
           set(await api(path));
@@ -480,7 +478,7 @@ function Order({ initial, userId }) {
   }
   return (
     <section className="checkout">
-      {busy && <BookingProgress />}
+      {busy && <BookingProgress pendingText="Reserving your seats…" />}
       <div
         className="eventPoster"
         style={{
@@ -499,15 +497,15 @@ function Order({ initial, userId }) {
           pending.map(({ key, data }) => (
             <div key={key}>
               <p>
-                We could not confirm your earlier booking. Retry it to get the
-                original result or complete the request.
+                We could not confirm your earlier reservation. Retry it to get
+                the original result or complete the request.
               </p>
               <button
                 type="button"
                 className="outlineBtn"
                 onClick={() => submit(data.tickets)}
               >
-                Retry booking ({data.tickets}{" "}
+                Retry reservation ({data.tickets}{" "}
                 {data.tickets === 1 ? "ticket" : "tickets"})
               </button>
             </div>
@@ -588,7 +586,7 @@ function Order({ initial, userId }) {
           className="primary"
           disabled={busy || !!closed(event) || !valid}
         >
-          {closed(event) || (busy ? "Bookingï¿½" : "Confirm booking")}
+          {closed(event) || (busy ? "Bookingï¿½" : "Book tickets")}
         </button>
         <p className="eventCode">Event code &middot; {event.event_code}</p>
       </form>
@@ -596,6 +594,7 @@ function Order({ initial, userId }) {
   );
 }
 export function Detail({ userId }) {
+  const { state } = useLocation();
   const { id } = useParams();
   return (
     <>
@@ -603,6 +602,7 @@ export function Detail({ userId }) {
         <ArrowLeft />
         Back to events
       </Link>
+      {state?.notice && <p role="status">{state.notice}</p>}
       <Load path={"/events/" + id}>
         {(event) => <Order key={id} initial={event} userId={userId} />}
       </Load>

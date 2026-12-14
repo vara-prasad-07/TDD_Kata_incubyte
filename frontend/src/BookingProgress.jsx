@@ -1,13 +1,19 @@
 ﻿import { useLayoutEffect, useRef, useState, useEffect } from "react";
 
-export function BookingProgress({ onFinish, cancellation = false }) {
-  const message = cancellation
-    ? onFinish
-      ? "Booking cancelled"
-      : "Cancelling your booking…"
-    : onFinish
-      ? "Preparing your tickets…"
-      : "Confirming your booking…";
+export function BookingProgress({
+  onFinish,
+  cancellation = false,
+  pendingText,
+}) {
+  const message =
+    pendingText ??
+    (cancellation
+      ? onFinish
+        ? "Booking cancelled"
+        : "Cancelling your booking…"
+      : onFinish
+        ? "Payment successful!"
+        : "Confirming your booking…");
   const modal = useRef(null);
   const [loaded, setLoaded] = useState(false);
   useLayoutEffect(() => {

@@ -205,7 +205,8 @@ function Spotlight({ event }) {
       </div>
       <Load path={"/admin/events/" + event.id + "/summary"}>
         {(s) => {
-          const capacity = s.confirmed_tickets + s.seats_available;
+          const capacity =
+            s.confirmed_tickets + s.seats_available + (s.held_tickets ?? 0);
           const pct = capacity
             ? Math.round((s.confirmed_tickets * 100) / capacity)
             : 0;
@@ -233,6 +234,14 @@ function Spotlight({ event }) {
               <div className="spread">
                 <p>Confirmed value</p>
                 <b>{money(s.confirmed_booking_value)}</b>
+              </div>
+              <div className="spread">
+                <p>Simulated payments</p>
+                <b>{money(s.paid_total ?? 0)}</b>
+              </div>
+              <div className="spread">
+                <p>Simulated refunds</p>
+                <b>{money(s.refunded_total ?? 0)}</b>
               </div>
             </div>
           );

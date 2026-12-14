@@ -76,14 +76,15 @@ it("shows the IRL loader until the event arrives", async () => {
   expect(screen.queryByAltText("Loading")).toBeNull();
 });
 function checkoutData(seconds = 300) {
+  const now = Date.now();
   return {
     event,
     id: 4,
     status: "active",
     tickets: 2,
     total_price: "20.30",
-    server_time: new Date().toISOString(),
-    expires_at: new Date(Date.now() + seconds * 1000).toISOString(),
+    server_time: new Date(now).toISOString(),
+    expires_at: new Date(now + seconds * 1000).toISOString(),
   };
 }
 it("limits quantity and sends only the selected count", async () => {

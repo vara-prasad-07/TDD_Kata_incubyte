@@ -110,6 +110,9 @@ export function History() {
                       {b.tickets === 1 ? "ticket" : "tickets"}
                     </small>
                     <h3>{b.event?.name || "View booking"}</h3>
+                    {b.payment?.status === "refunded" && (
+                      <p>Simulated refund · {money(b.payment.amount)}</p>
+                    )}
                     {b.cancelled_by_event && (
                       <strong>Event cancelled by organizer</strong>
                     )}
@@ -240,6 +243,15 @@ function TicketInfo({ booking: b }) {
               <strong>{money(b.total_price)}</strong>
             </div>
           </div>
+          {b.payment && (
+            <div className="my-4 break-all">
+              <b>
+                Simulated payment · {b.payment.status} ·{" "}
+                {b.payment.method.toUpperCase()}
+              </b>
+              <p>Reference {b.payment.reference}</p>
+            </div>
+          )}
           <p className="bookedAt">Booked {when(b.booked_at)}</p>
         </div>
       </article>

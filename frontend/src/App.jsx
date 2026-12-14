@@ -16,6 +16,7 @@ import {
   Compass,
   Settings2,
 } from "lucide-react";
+import { Checkout } from "./Checkout";
 import { api, ActionLabel, Load, useAction } from "./api";
 import { Explore, Detail } from "./Explore";
 import { History, Receipt } from "./Bookings";
@@ -241,6 +242,7 @@ function SignedIn({ user, logout, welcoming }) {
             path="/profile"
             element={<Profile user={user} logout={logout} />}
           />
+          <Route path="/checkout/:id" element={<Checkout />} />
           <Route path="/bookings" element={<History />} />
           <Route path="/bookings/:id" element={<Receipt />} />
           <Route path="*" element={<Navigate to="/" replace />} />
