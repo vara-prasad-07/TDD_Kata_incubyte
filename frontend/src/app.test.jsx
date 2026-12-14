@@ -1229,11 +1229,23 @@ it("refreshes inventory when a buyer returns while seats are held elsewhere", as
 
 it("requires a reset code and returns to sign-in without issuing a session", async () => {
   const user = userEvent.setup();
-  vi.stubGlobal("fetch", vi.fn(async (url) => {
-    if (url.endsWith("/reset-password")) return new Response(null, {status:204});
-    return Response.json(url.endsWith("/verify-reset-code") ? {reset_token:"grant"} : {detail:"sent"});
-  }));
-  render(<MemoryRouter initialEntries={["/login"]}><App /></MemoryRouter>);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url.endsWith("/reset-password"))
+        return new Response(null, { status: 204 });
+      return Response.json(
+        url.endsWith("/verify-reset-code")
+          ? { reset_token: "grant" }
+          : { detail: "sent" },
+      );
+    }),
+  );
+  render(
+    <MemoryRouter initialEntries={["/login"]}>
+      <App />
+    </MemoryRouter>,
+  );
   await user.click(screen.getByText("Forgot password?"));
   await user.type(screen.getByLabelText("Email address"), "buyer@example.com");
   await user.click(screen.getByText("Send code"));
@@ -1241,8 +1253,48 @@ it("requires a reset code and returns to sign-in without issuing a session", asy
   await user.click(screen.getByText("Verify code"));
   await user.type(await screen.findByLabelText("New password"), "updated12");
   await user.type(screen.getByLabelText("Confirm password"), "updated12");
-  await user.click(screen.getByRole("button",{name:"Reset password"}));
+  await user.click(screen.getByRole("button", { name: "Reset password" }));
   await screen.findByText(/Password updated/);
   expect(sessionStorage.getItem("irl")).toBeNull();
-  expect(fetch).toHaveBeenLastCalledWith("/api/auth/reset-password", expect.objectContaining({body:expect.stringContaining("grant")}));
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/auth/reset-password",
+    expect.objectContaining({ body: expect.stringContaining("grant") }),
+  );
+});
+
+it("returns a pending account to verification and keeps wrong codes out of the session", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url.endsWith("/login"))
+        return Response.json({ detail: "Verify your email" }, { status: 403 });
+      if (url.endsWith("/resend-code"))
+        return Response.json({ detail: "Requested" }, { status: 202 });
+      return Response.json(
+        { detail: "Invalid or expired code." },
+        { status: 400 },
+      );
+    }),
+  );
+  render(
+    <MemoryRouter initialEntries={["/login"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await user.type(
+    screen.getByLabelText("Email address"),
+    "pending@example.com",
+  );
+  await user.type(screen.getByLabelText("Password"), "password1");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  const field = await screen.findByLabelText("Verification code");
+  expect(screen.getByText(/Resend code in/).disabled).toBe(true);
+  await user.type(field, "a123456");
+  expect(field.value).toBe("123456");
+  await user.click(screen.getByText("Verify email"));
+  await screen.findByText("Invalid or expired code.");
+  expect(sessionStorage.getItem("irl")).toBeNull();
+  await user.click(screen.getByText("Change email"));
+  await screen.findByLabelText("Email address");
 });

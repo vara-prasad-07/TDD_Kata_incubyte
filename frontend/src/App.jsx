@@ -11,17 +11,16 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  Mail,
   Ticket,
   Compass,
   Settings2,
 } from "lucide-react";
 import { Checkout } from "./Checkout";
-import { api, ActionLabel, Load, useAction } from "./api";
+import { Load } from "./api";
 import { Explore, Detail } from "./Explore";
 import { History, Receipt } from "./Bookings";
 import { Profile } from "./Profile";
-import { Password } from "./Password";
+import { EmailAuth } from "./EmailAuth";
 import { CityPicker, useCity } from "./CityPicker";
 import { Workspace } from "./Workspace";
 
@@ -97,71 +96,13 @@ function Showcase() {
   );
 }
 function Auth({ onLogin, expired }) {
-  const signup = useLocation().pathname === "/signup";
-  const nav = useNavigate();
-  const { busy, error, run } = useAction();
-  function submit(e) {
-    e.preventDefault();
-    const { email, password, confirm } = Object.fromEntries(
-      new FormData(e.currentTarget),
-    );
-    run(async () => {
-      if (signup && password !== confirm)
-        throw Error("Passwords do not match.");
-      const body = { email: email.trim(), password };
-      if (signup) await api("/auth/register", "POST", body);
-      const result = await api("/auth/login", "POST", body);
-      nav("/", { replace: true });
-      onLogin(result.access_token, signup);
-    });
-  }
   return (
     <main className="auth">
       <Showcase />
       <section className="authSide">
         <div className="authBox">
           <Brand />
-          <h1>{signup ? "Create your account" : "Welcome back"}</h1>
-          <p>
-            {signup
-              ? "Discover live events and keep your tickets in one place."
-              : "Sign in to discover events and manage your tickets."}
-          </p>
-          <form className="stack" onSubmit={submit}>
-            <div>
-              <label htmlFor="email">Email address</label>
-              <div className="inputIcon">
-                <Mail />
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  required
-                  maxLength={254}
-                />
-              </div>
-            </div>
-            <Password signup={signup} />
-            {signup && <Password repeat signup />}
-            {error ||
-              (expired && (
-                <p role="alert">Session expired. Please sign in again.</p>
-              ))}
-            <button className="primary" disabled={busy}>
-              <ActionLabel busy={busy}>
-                {signup ? "Create account" : "Sign in"}
-                <ArrowRight />
-              </ActionLabel>
-            </button>
-          </form>
-          <div className="switch">
-            {signup ? "Already have an account? " : "New to IRL? "}
-            <Link to={signup ? "/login" : "/signup"}>
-              {signup ? "Sign in" : "Create an account"}
-            </Link>
-          </div>
+          <EmailAuth onLogin={onLogin} expired={expired} />
         </div>
         <small>© {new Date().getFullYear()} IRL</small>
       </section>
