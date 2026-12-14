@@ -12,6 +12,8 @@ authentication requirements, responses, and business rules.
 | [Readiness](api/health.md#get-apiready) | `GET /api/ready` | Public |
 | [Authentication](api/auth.md#post-apiauthregister) | `POST /api/auth/register` | Public |
 | [Authentication](api/auth.md#post-apiauthlogin) | `POST /api/auth/login` | Public |
+| [Signup code](api/auth.md#email-verification-and-recovery) | `POST /api/auth/verify-email`, `POST /api/auth/resend-code` | Public |
+| [Recovery](api/auth.md#email-verification-and-recovery) | `POST /api/auth/forgot-password`, `POST /api/auth/verify-reset-code`, `POST /api/auth/reset-password` | Public |
 | [Current account](api/auth.md#get-apiauthme) | `GET /api/auth/me` | Authenticated bearer token |
 | [Events](api/events.md#post-apievents) | `POST /api/events` | Admin bearer token |
 | [Events](api/events.md#get-apievents) | `GET /api/events` | Authenticated bearer token |

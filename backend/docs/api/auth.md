@@ -6,7 +6,7 @@
 
 ## POST /api/auth/register
 
-**Purpose:** Create a public user account.
+Create a pending customer account and send a six-digit verification code.
 
 **Authentication and authorization:** Public; no token or role required.
 
@@ -48,7 +48,34 @@
 - Duplicate emails are rejected, including different capitalization and concurrent registrations.
 - Every public registration creates a non-admin user. Extra fields such as `is_admin`, `id`, and `password_hash` are rejected.
 - Passwords preserve spaces and Unicode and are stored as salted Argon2id hashes.
-- Responses never include the password or hash. Registration does not issue a token; log in afterward.
+- Responses never include the password or hash. Complete email verification to receive the first token.
+
+## Email verification and recovery
+
+All five endpoints below accept JSON. Submit codes as six-character strings so
+that leading zeros survive. The server enforces the deadline independently of
+the countdown. Codes expire after five minutes or five incorrect attempts.
+A newer code replaces the previous one for the same purpose.
+
+| POST path | Body fields | Success |
+| --- | --- | --- |
+| `/api/auth/verify-email` | `email`, `code` | 200 with the same token fields as login |
+| `/api/auth/resend-code` | `email` | 202 for signup code requests |
+| `/api/auth/forgot-password` | `email` | 202 for reset code requests and resends |
+| `/api/auth/verify-reset-code` | `email`, `code` | 200 with a single-use `reset_token` valid for five minutes |
+| `/api/auth/reset-password` | `email`, `reset_token`, `new_password`, `confirm_password` | 204, then sign in again |
+
+Invalid or expired codes and reset credentials return 400. Malformed requests
+return 422. Passwords must match and meet the registration length rules.
+Successful recovery invalidates previous sessions and sends a notification.
+Recovery also allows the mailbox owner to replace the password on a pending account.
+
+Code requests have a 30-second cooldown per purpose. Delivery limits are five
+per account and 30 per source address in 15 minutes. Forgot-password and resend
+requests return the same 202 message for unknown, throttled and eligible addresses.
+A 202 response acknowledges the request and cannot guarantee inbox delivery.
+Registration rolls back on SMTP failure (503). Missing email configuration
+returns 503 on routes requiring mail. Signup throttling returns 429.
 
 ## POST /api/auth/login
 
@@ -88,6 +115,7 @@ Both regular users and admins use this endpoint.
 
 | Status | Reason / response |
 | --- | --- |
+| `403 Forbidden` | Correct password but verification pending. Request a signup code. |
 | `401 Unauthorized` | Unknown email or incorrect password: `{"detail": "Invalid email or password."}`. Includes `WWW-Authenticate: Bearer`. |
 | `422 Unprocessable Entity` | Missing/invalid fields, extra fields, or malformed JSON. |
 | `503 Service Unavailable` | Missing/invalid JWT configuration: `{"detail": "Authentication is not configured."}` |

@@ -35,6 +35,25 @@ Save the generated key as `JWT_SECRET_KEY` in `backend/.env`. Create an empty `t
 
 Shell and hosting variables take precedence over `.env`. Keep credentials out of Git and frontend settings.
 
+### Gmail delivery
+
+IRL sends mail using Python's built-in SMTP client over TLS on port 465.
+A dedicated Gmail account works without a custom domain. Enable Google
+[2-Step Verification and create an app password](https://support.google.com/accounts/answer/185833).
+Use the [app password page](https://myaccount.google.com/apppasswords) when signed in as the sender.
+
+Set `GMAIL_ADDRESS` to that mailbox and `GMAIL_APP_PASSWORD` to the generated app
+password in the private `backend/.env` locally and in Vercel backend environment
+variables for production. Keep both out of the frontend and Git. Restart the
+local API or redeploy after configuration. Docker Compose accepts the same
+variables from its shell. Seeded demo accounts work without a sender.
+
+Apply migration 009 to the target database **before deploying** the new API.
+It preserves access for existing users. Re-running it leaves pending users
+unverified. Verify delivery with a mailbox you control by signing up, confirming
+the code and using **Forgot password?**. Check the spam folder as well.
+Automated tests intercept delivery and never contact a real inbox.
+
 ### Start the API
 
 For an **empty database**, create the tables once from `backend/`.

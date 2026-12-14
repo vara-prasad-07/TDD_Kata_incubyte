@@ -22,7 +22,7 @@ IRL lets customers find events by city, name, venue, category, date and price. C
 | --- | --- |
 | [Frontend](frontend/package.json) | JavaScript, React 19, React Router 7, Tailwind CSS 4, Vite 8 |
 | [Backend](backend/requirements.txt) | Python 3.11, FastAPI, Pydantic 2, Uvicorn |
-| Authentication | Argon2 password hashing with pwdlib, JWT access tokens with PyJWT |
+| Authentication | Argon2 passwords, JWT sessions and [email verification via Python and Gmail SMTP](backend/README.md#gmail-delivery) |
 | Data | PostgreSQL, SQLAlchemy 2, psycopg 3, [SQL migrations](backend/migrations/) |
 | Testing and CI | pytest, Vitest, React Testing Library, Ruff, ESLint, GitHub Actions |
 | Deployment | Netlify, Vercel and Neon for the hosted app. Docker Compose with PostgreSQL 16 for the local demo |
@@ -37,12 +37,15 @@ Netlify serves React and forwards `/api/*` requests to FastAPI on Vercel. The gr
 2. **Review.** The [payment page](frontend/src/Checkout.jsx) uses the server time and reservation deadline to display the countdown. It offers UPI, card, net banking and wallet simulations. No payment provider or banking credentials are involved.
 3. **Pay.** FastAPI checks the hold again. On success, one PostgreSQL transaction creates the booking, records the payment, links the reservation and deducts the seats. React shows the success animation after confirmation. A declined payment leaves the original deadline in place.
 
+**Account access.** FastAPI sends a six-digit email code before granting a new customer access. **Forgot password?** uses a separate code and a single-use reset credential. Successful resets close existing sessions. [Email API](backend/docs/api/auth.md#email-verification-and-recovery)
+
 ## Database schema
 
-![PostgreSQL relationships among users, events, reservations, bookings, payments and idempotency results.](docs/diagrams/schema.drawio.svg)
+![PostgreSQL relationships among users, email verifications, events, reservations, bookings, payments and idempotency results.](docs/diagrams/schema.drawio.svg)
 
 `PK` = primary key · `FK` = foreign key · `UQ` = unique · `?` = nullable · `0..1` = optional · `0..*` = zero or more
 
+- **Email verifications** store keyed hashes, expiration times and attempt counts. Only the newest code for each account and purpose can be used.
 - **Users and events** each have many reservations and bookings. A reservation's `booking_id` stays empty until payment succeeds.
 - **Bookings and payments** preserve the original price and transaction reference. Each booking can have at most one simulated payment. Older and direct API bookings can have none.
 - **Idempotency results** store a request and its response under the composite key `(user_id, key)`. Two accounts can safely use the same key.
@@ -175,6 +178,7 @@ Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to t
 | --- | --- | --- |
 | Backend `APP_ENV` | `local` uses the five `PG` fields above | `production` requires `DATABASE_URL` |
 | Backend `DATABASE_URL` | Ignored in local mode | Full Neon URL including SSL parameters, stored in Vercel |
+| Backend `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` | [Configure a sender](backend/README.md#gmail-delivery) for registration and password recovery | Backend secrets in Vercel |
 | Backend `JWT_SECRET_KEY` | Private key of at least 32 bytes | Separate production key in Vercel |
 | Backend `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Defaults to 30 | Same default, configurable from 1 to 1440 |
 | Backend `TEST_DATABASE_URL` | Disposable test database only | Leave unset |
@@ -192,8 +196,8 @@ Local run on 14 December 2026 with a separate PostgreSQL test database.
 
 | Suite | Result | Coverage |
 | --- | --- | --- |
-| Backend · pytest | 454 passed in coverage run, 2 additional tests passed separately | 98.49% of statements |
-| Frontend · Vitest | 60 passed | 89.31% of lines |
+| Backend · pytest | 463 passed | 98.56% of statements |
+| Frontend · Vitest | 62 passed | 89.18% of lines |
 
 To reproduce the results, stop the development servers and use the two terminals from the manual setup. Database integration tests skip when `TEST_DATABASE_URL` is missing. The test user needs permission to create schemas in `tickets_test`.
 
