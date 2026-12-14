@@ -6,7 +6,7 @@
 
 IRL lets customers find events by city, name, venue, category, date and price. Customers can [reserve seats for up to five minutes and simulate payment](backend/docs/api/checkout.md), view their tickets and cancel before an event starts. Administrators manage events, add seats and review bookings.
 
-[Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
+[Docker demo](#quick-start-for-judges) · [Screenshots](#screenshots) · [Tech stack](#tech-stack) · [System architecture](#system-architecture) · [Database schema](#database-schema) · [Challenges](#challenges) · [CI/CD](#cicd-architecture) · [Manual setup](#manual-setup) · [Environment variables](#environment-variables) · [Test report](#test-report) · [My AI Usage](#my-ai-usage)
 
 ## Screenshots
 
@@ -29,23 +29,43 @@ IRL lets customers find events by city, name, venue, category, date and price. C
 
 ## System architecture
 
-![Hosted requests flow from React through Netlify to FastAPI on Vercel. The API calls services that use SQLAlchemy to access PostgreSQL on Neon.](docs/diagrams/architecture.drawio.svg)
+![The React checkout calls FastAPI through Netlify. FastAPI handles reservations and simulated payments using SQLAlchemy and PostgreSQL.](docs/diagrams/architecture.drawio.svg)
 
-The green blocks run inside one FastAPI application. [Routes](backend/app/api/) validate requests and check permissions. [Services](backend/app/services/) apply booking rules and update the database. In the Docker demo, FastAPI also serves the React build, so the browser uses one local server for both the UI and the API.
+Netlify serves React and forwards `/api/*` requests to FastAPI on Vercel. The green blocks run in the same FastAPI application. In the Docker demo, FastAPI serves both the UI and the API.
 
-**When two customers request the last seat**, the [booking service](backend/app/services/booking.py) locks the event row before checking availability. The second request waits, then sees the updated seat count. A cancellation checks the booking status under lock so it can return the seats only once.
+1. **Reserve.** When a customer selects **Book tickets**, the [checkout API](backend/app/api/checkout.py) locks the event row, checks the price and availability, and holds the selected seats for up to five minutes or until the event starts, whichever comes first.
+2. **Review.** The [payment page](frontend/src/Checkout.jsx) uses the server time and reservation deadline to display the countdown. It offers UPI, card, net banking and wallet simulations. No payment provider or banking credentials are involved.
+3. **Pay.** FastAPI checks the hold again. On success, one PostgreSQL transaction creates the booking, records the payment, links the reservation and deducts the seats. React shows the success animation after confirmation. A declined payment leaves the original deadline in place.
 
 ## Database schema
 
-![Users and events each have a one-to-many relationship with bookings. Each user can also have multiple idempotency results.](docs/diagrams/schema.drawio.svg)
+![PostgreSQL relationships among users, events, reservations, bookings, payments and idempotency results.](docs/diagrams/schema.drawio.svg)
 
-`PK` = primary key · `FK` = foreign key · `UQ` = unique · `?` = nullable · `0..*` = zero or more
+`PK` = primary key · `FK` = foreign key · `UQ` = unique · `?` = nullable · `0..1` = optional · `0..*` = zero or more
 
-- Each booking links one user to one event. Its `total_price` stays fixed even if the event price changes. Cancelled bookings remain in the history.
-- A reservation holds tickets until payment, cancellation or expiry. Each checkout payment links to one booking and retains its reference after a simulated refund.
-- The composite key `(user_id, key)` identifies a saved inventory request. [Retrying the same request](backend/app/services/idempotency.py) with that key returns the saved response. Reusing it for different input raises a conflict.
+- **Users and events** each have many reservations and bookings. A reservation's `booking_id` stays empty until payment succeeds.
+- **Bookings and payments** preserve the original price and transaction reference. Each booking can have at most one simulated payment. Older and direct API bookings can have none.
+- **Idempotency results** store a request and its response under the composite key `(user_id, key)`. Two accounts can safely use the same key.
 
-[SQLAlchemy models](backend/app/models/) · [Database migrations](backend/migrations/)
+[SQLAlchemy models](backend/app/models/) · [Database migrations](backend/migrations/) · [Checkout API](backend/docs/api/checkout.md)
+
+## Challenges
+
+### Two customers want the last seat
+
+Both customers can see one seat left before either clicks **Book tickets**. The [inventory code](backend/app/services/event.py) locks the event row and reads active holds again after acquiring the lock. The second request sees the first customer's hold and cannot reserve the same seat. [Concurrent buyer test](backend/tests/test_checkout.py)
+
+### A response gets lost after the database commits
+
+A retry could add seats twice or create a second reservation. The [client](frontend/src/api.jsx) keeps the original idempotency key across retries and reloads. The [API](backend/app/services/idempotency.py) replays the saved response for matching input and rejects different input under the same key. A second **Pay** request returns the booking already linked to that reservation. [Retry tests](backend/tests/test_idempotency.py)
+
+### A customer closes the checkout tab
+
+Closing a tab may never send a cancellation request. PostgreSQL [counts only active, unexpired holds](backend/app/models/checkout.py) when calculating availability. With ten unsold seats and four held, customers see six available. If the hold expires, the next query returns ten without a cleanup job. Refreshing checkout keeps the original deadline. [Expiry tests](backend/tests/test_checkout.py)
+
+### An organizer cancels an event with paid tickets
+
+Deleting the event would break the link to customers' booking history. The [cancellation transaction](backend/app/services/event.py) closes sales, invalidates active holds, cancels confirmed tickets and marks paid transactions as refunded. Earlier customer cancellations stay unchanged. Ticket holders see the organizer's cancellation in **My bookings**. [Cancellation tests](backend/tests/test_event_deletion.py)
 
 ## CI/CD architecture
 
