@@ -1209,8 +1209,12 @@ it("refreshes inventory when a buyer returns while seats are held elsewhere", as
   await screen.findByRole("button", { name: "Book tickets" });
   responses["/api/events/1"] = { ...event, seats_available: 0 };
   fireEvent.focus(window);
-  expect((await screen.findByRole("button", { name: "Sold out" })).disabled).toBe(true);
+  expect(
+    (await screen.findByRole("button", { name: "Sold out" })).disabled,
+  ).toBe(true);
   responses["/api/events/1"] = event;
   fireEvent.focus(window);
-  expect((await screen.findByRole("button", { name: "Book tickets" })).disabled).toBe(false);
+  expect(
+    (await screen.findByRole("button", { name: "Book tickets" })).disabled,
+  ).toBe(false);
 });

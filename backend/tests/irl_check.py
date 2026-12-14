@@ -1,5 +1,6 @@
 """Optional browser integration check. See frontend/README.md."""
 
+import os
 import secrets
 import threading
 import uvicorn
@@ -12,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 
 def test_ui(auth_api):
-    screens = Path(__file__).resolve().parents[2] / "frontend" / "screens"
+    screens = Path(os.getenv("IRL_SCREEN_DIR") or Path(__file__).resolve().parents[2] / "frontend" / "screens")
     screens.mkdir(exist_ok=True)
     _, sessions = auth_api
     password = secrets.token_hex(10)
@@ -102,7 +103,17 @@ def test_ui(auth_api):
             check_widths()
             shot("event-mobile")
             assert p.get_by_alt_text("Booking successful").count() == 0
-            click("Confirm booking")
+            click("Book tickets")
+            p.get_by_role("timer").wait_for()
+            check_widths()
+            shot("checkout-mobile")
+            p.set_viewport_size(dict(width=1366, height=850))
+            shot("checkout")
+            p.reload()
+            p.get_by_role("timer").wait_for()
+            click("Wallet")
+            p.locator(".methods .primary").click()
+            p.get_by_text("Payment successful!", exact=True).wait_for()
             icon = p.get_by_alt_text("Booking successful")
             icon.wait_for()
             assert p.locator("video").count() == 0
@@ -138,7 +149,7 @@ def test_ui(auth_api):
             p.get_by_text("Cancel booking", exact=True).first.wait_for()
             shot("wallet")
             click("Cancel booking")
-            p.locator("dialog .danger").click()
+            p.locator("dialog[open] .danger").click()
             cancelled = p.get_by_alt_text("Ticket cancelled")
             cancelled.wait_for()
             check_animation(cancelled)
@@ -177,7 +188,7 @@ def test_ui(auth_api):
             click("Save changes")
             p.get_by_text("Edited test").first.wait_for()
             click("Delete event")
-            p.locator("dialog .danger").click()
+            p.locator("dialog[open] .danger").click()
             p.locator("a.eventLine").first.wait_for()
             p.locator("a.eventLine").first.click()
             p.locator(".stats").wait_for()

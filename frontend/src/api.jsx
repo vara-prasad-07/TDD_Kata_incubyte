@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useEffectEvent } from "react";
 export async function api(
   path,
   method = "GET",
@@ -62,9 +62,42 @@ export function ActionLabel({ busy, children, message = "Loading" }) {
   );
 }
 
-export function Load({ path, children, fallback }) {
+// Keep the current page visible during background checks. A failed refresh
+// must not discard a selection or imply a reservation was successful.
+export function useInventoryRefresh(path, onData) {
+  const receive = useEffectEvent(onData);
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    let running = false;
+    async function refresh() {
+      if (running || document.hidden) return;
+      running = true;
+      try {
+        const data = await api(path);
+        if (active) receive(data);
+      } catch {
+        // Keep the last snapshot and retry on the next tick.
+      } finally {
+        running = false;
+      }
+    }
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [path]);
+}
+
+export function Load({ path, children, fallback, refreshInventory = false }) {
   const [retry, setRetry] = useState(0);
   const [state, set] = useState({});
+  useInventoryRefresh(refreshInventory && state.path === path && path, (data) =>
+    set({ data, path }),
+  );
   useEffect(() => {
     let active = true;
     api(path).then(

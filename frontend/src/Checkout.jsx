@@ -10,7 +10,7 @@ import {
   ArrowRight,
   Ticket,
 } from "lucide-react";
-import { api, Load, useAction } from "./api";
+import { api, Load, useAction, useInventoryRefresh } from "./api";
 import { when, poster } from "./events";
 import { BookingProgress } from "./BookingProgress";
 import "./checkout.css";
@@ -68,28 +68,11 @@ function Payment({ hold, path }) {
     const timer = setInterval(() => tick(Date.now()), 250);
     return () => clearInterval(timer);
   }, []);
-  useEffect(() => {
-    if (busy || closed) return;
-    let active = true;
-    async function check() {
-      try {
-        const current = await api(path);
-        if (!active) return;
-        if (current.status === "paid")
-          nav("/bookings/" + current.booking_id, { replace: true });
-        else if (current.status !== "active") close(current.status);
-      } catch {
-        // Network errors are recoverable. The payment endpoint verifies the hold.
-      }
-    }
-    const timer = setInterval(check, 15000);
-    window.addEventListener("focus", check);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", check);
-    };
-  }, [path, nav, busy, closed]);
+  useInventoryRefresh(!busy && !closed && path, (current) => {
+    if (current.status === "paid")
+      nav("/bookings/" + current.booking_id, { replace: true });
+    else if (current.status !== "active") close(current.status);
+  });
   if (!busy && (closed || !seconds))
     return (
       <Navigate
@@ -158,10 +141,9 @@ function Payment({ hold, path }) {
           <div
             className="payArt"
             style={{
-              backgroundImage: poster(
-                event,
-                "linear-gradient(0deg,#181439e8,#18143928)",
-              ),
+              backgroundImage: event.image_url
+                ? poster(event, "linear-gradient(0deg,#181439e8,#18143928)")
+                : undefined,
             }}
           >
             <span>

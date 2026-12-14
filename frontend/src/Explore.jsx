@@ -21,7 +21,13 @@ import {
   Ticket,
   Star,
 } from "lucide-react";
-import { Load, api, useAction, useInventoryPost } from "./api";
+import {
+  Load,
+  api,
+  useAction,
+  useInventoryPost,
+  useInventoryRefresh,
+} from "./api";
 import { money, when, closed, poster, total, searchParams } from "./events";
 
 export function Meta({ event }) {
@@ -400,7 +406,10 @@ function Catalog({ categories, city, onAllCities }) {
   return (
     <>
       {filtered && form}
-      <Load path={(filtered ? "/events/search?" : "/events?") + query}>
+      <Load
+        refreshInventory
+        path={(filtered ? "/events/search?" : "/events?") + query}
+      >
         {(data) => {
           const featured = data.items.filter((e) => !closed(e)).slice(0, 5);
           return (
@@ -457,6 +466,15 @@ function Order({ initial, userId }) {
     tickets <= event.seats_available;
   const { busy, run, error } = useAction();
   const nav = useNavigate();
+  useInventoryRefresh(!busy && path, (latest) => {
+    // Only refresh inventory. Let the revision check surface any changed price
+    // explicitly before the buyer accepts a different quote.
+    set((current) => ({
+      ...current,
+      seats_available: latest.seats_available,
+      cancelled_at: latest.cancelled_at,
+    }));
+  });
   function book(e) {
     e.preventDefault();
     if (!valid || closed(event)) return;
@@ -586,7 +604,7 @@ function Order({ initial, userId }) {
           className="primary"
           disabled={busy || !!closed(event) || !valid}
         >
-          {closed(event) || (busy ? "Bookingï¿½" : "Book tickets")}
+          {closed(event) || (busy ? "Reserving�" : "Book tickets")}
         </button>
         <p className="eventCode">Event code &middot; {event.event_code}</p>
       </form>

@@ -75,6 +75,14 @@
   background-size: cover;
   background-position: center;
   background-color: #29245d;
+  background-image:
+    linear-gradient(0deg, #19153ee6, transparent 80%),
+    repeating-radial-gradient(
+      circle at 88% 0%,
+      transparent 0 9px,
+      #ffffff20 10px 11px
+    ),
+    linear-gradient(120deg, #282257 25%, #6353b7 70%, #ed9878);
   color: white;
   display: flex;
   flex-direction: column;
