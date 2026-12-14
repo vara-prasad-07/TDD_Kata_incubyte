@@ -181,7 +181,7 @@ it("prevents mismatched passwords from reaching registration", async () => {
   await user.type(screen.getByLabelText("Confirm password"), "example2");
   await user.click(screen.getByText("Create account"));
   await screen.findByText("Passwords do not match.");
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch.mock.calls.some(([, req]) => req.method === "POST")).toBe(false);
 });
 it("disables booking when seats sell out", async () => {
   start("/events/1", { "/api/events/1": { ...event, seats_available: 0 } });
@@ -1292,7 +1292,9 @@ it("returns a pending account to verification and keeps wrong codes out of the s
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   const field = await screen.findByLabelText("Verification code");
   expect(screen.getByText("Resend code").disabled).toBe(false);
-  expect(fetch.mock.calls.some(([url])=>url.endsWith("/resend-code"))).toBe(false);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/resend-code"))).toBe(
+    false,
+  );
   await user.type(field, "a123456");
   expect(field.value).toBe("123456");
   await user.click(screen.getByText("Verify email"));
@@ -1300,6 +1302,7 @@ it("returns a pending account to verification and keeps wrong codes out of the s
   expect(sessionStorage.getItem("irl")).toBeNull();
   await user.click(screen.getByText("Change email"));
   await screen.findByLabelText("Email address");
+  expect(screen.getByLabelText("Verification code").value).toBe("");
 });
 
 it("lets judges sign up locally without a code and hides email recovery", async () => {
@@ -1333,25 +1336,62 @@ it("lets judges sign up locally without a code and hides email recovery", async 
   expect(screen.queryByLabelText("Verification code")).toBeNull();
 });
 
-it.each(["/login","/signup"])("lets a returning customer enter an existing signup code from %s",async path=>{
- const user=userEvent.setup();
- vi.stubGlobal("fetch",vi.fn(async url=>url.endsWith("/auth/options")?Response.json({email_verification:true}):Response.json({detail:"Invalid code"},{status:400})));
- render(<MemoryRouter initialEntries={[path]}><App/></MemoryRouter>);
- await user.click(await screen.findByRole("link",{name:"Enter verification code"}));
- await user.type(screen.getByLabelText("Email address"),"guest@example.com");
- await user.type(screen.getByLabelText("Verification code"),"052401");
- await user.click(screen.getByRole("button",{name:"Verify email"}));
- await screen.findByText("Invalid code");
- expect(fetch.mock.calls.filter(([,req])=>req.method==="POST").map(([url])=>url)).toEqual(["/api/auth/verify-email"]);
-});
-it("opens the code field even if registration responds with verification required",async()=>{
- const user=userEvent.setup();
- vi.stubGlobal("fetch",vi.fn(async url=>url.endsWith("/auth/options")?Response.json({email_verification:true}):Response.json({detail:"Verify your email before signing in."},{status:403})));
- render(<MemoryRouter initialEntries={["/signup"]}><App/></MemoryRouter>);
- await user.type(screen.getByLabelText("Email address"),"guest@example.com");
- await user.type(screen.getByLabelText("Password"),"password1");
- await user.type(screen.getByLabelText("Confirm password"),"password1");
- await user.click(screen.getByRole("button",{name:"Create account"}));
- await screen.findByLabelText("Verification code");
- expect(screen.queryByText("Verify your email before signing in.")).toBeNull();
+it.each(["/login", "/signup"])(
+  "lets a returning customer enter an existing signup code from %s",
+  async (path) => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) =>
+        url.endsWith("/auth/options")
+          ? Response.json({ email_verification: true })
+          : Response.json({ detail: "Invalid code" }, { status: 400 }),
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>,
+    );
+    await user.click(
+      await screen.findByRole("link", { name: "Enter verification code" }),
+    );
+    await user.type(
+      screen.getByLabelText("Email address"),
+      "guest@example.com",
+    );
+    await user.type(screen.getByLabelText("Verification code"), "052401");
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
+    await screen.findByText("Invalid code");
+    expect(
+      fetch.mock.calls
+        .filter(([, req]) => req.method === "POST")
+        .map(([url]) => url),
+    ).toEqual(["/api/auth/verify-email"]);
+  },
+);
+it("opens the code field even if registration responds with verification required", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) =>
+      url.endsWith("/auth/options")
+        ? Response.json({ email_verification: true })
+        : Response.json(
+            { detail: "Verify your email before signing in." },
+            { status: 403 },
+          ),
+    ),
+  );
+  render(
+    <MemoryRouter initialEntries={["/signup"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  await user.type(screen.getByLabelText("Email address"), "guest@example.com");
+  await user.type(screen.getByLabelText("Password"), "password1");
+  await user.type(screen.getByLabelText("Confirm password"), "password1");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByLabelText("Verification code");
+  expect(screen.queryByText("Verify your email before signing in.")).toBeNull();
 });

@@ -26,44 +26,55 @@ function Email({ initial }) {
   );
 }
 
-function CodeEntry({ email, recovery, onVerified, onBack }) {
+function CodeEntry({ email, recovery, onVerified, onBack, issuedAt }) {
+  const nav = useNavigate();
   const [code, setCode] = useState("");
   const input = useRef(null);
-  const [start, restart] = useState(Date.now);
+  const [start, restart] = useState(() => (recovery ? Date.now() : issuedAt));
   const [now, tick] = useState(Date.now);
   const [sent, notify] = useState(false);
   const { run, busy, error } = useAction();
   const elapsed = Math.max(0, Math.floor((now - start) / 1000));
-  const left = Math.max(0, 300 - elapsed);
-  const wait = Math.max(0, 30 - elapsed);
+  const left = start ? Math.max(0, 300 - elapsed) : null;
+  const wait = start ? Math.max(0, 30 - elapsed) : 0;
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 500);
     return () => clearInterval(timer);
   }, []);
   function submit(e) {
     e.preventDefault();
-    if (!left || code.length !== 6) return;
+    if (left === 0 || code.length !== 6) return;
+    const address = email || e.currentTarget.elements.email.value.trim();
     run(async () => {
       const endpoint = recovery
         ? "/auth/verify-reset-code"
         : "/auth/verify-email";
       try {
-        onVerified(await api(endpoint, "POST", { email, code }));
+        onVerified(await api(endpoint, "POST", { email: address, code }));
       } catch (err) {
         input.current?.select();
         throw err;
       }
     });
   }
-  function resend() {
+  function resend(e) {
+    const field = e.currentTarget.form.elements.email;
+    if (!email && !field.reportValidity()) return;
+    const address = email || field.value.trim();
     run(async () => {
       await api(
         recovery ? "/auth/forgot-password" : "/auth/resend-code",
         "POST",
-        { email },
+        { email: address },
       );
       setCode("");
-      restart(Date.now());
+      const at = Date.now();
+      restart(at);
+      if (!recovery)
+        nav("/verify-email", {
+          replace: true,
+          state: { email: address, issuedAt: at },
+        });
       notify(true);
       input.current?.focus();
     });
@@ -72,12 +83,19 @@ function CodeEntry({ email, recovery, onVerified, onBack }) {
     <>
       <h1>{recovery ? "Check your email" : "Verify your email"}</h1>
       <p className="codeHint">
-        {recovery
-          ? "If an account exists, a six-digit code will arrive at "
-          : "Enter the six-digit code sent to "}
-        <b>{email}</b>.
+        {email ? (
+          <>
+            {recovery
+              ? "If an account exists, a six-digit code will arrive at "
+              : "Enter the six-digit code sent to "}
+            <b>{email}</b>.
+          </>
+        ) : (
+          "Use your signup email and the six-digit code from IRL."
+        )}
       </p>
       <form className="stack codeForm" onSubmit={submit}>
+        {!email && <Email />}
         <div>
           <label htmlFor="otp">Verification code</label>
           <input
@@ -85,7 +103,7 @@ function CodeEntry({ email, recovery, onVerified, onBack }) {
             id="otp"
             name="code"
             className="otp"
-            autoFocus
+            autoFocus={Boolean(email)}
             autoComplete="one-time-code"
             inputMode="numeric"
             required
@@ -99,19 +117,25 @@ function CodeEntry({ email, recovery, onVerified, onBack }) {
           />
           <span className="codeTime">
             <Timer size={16} />
-            {left
-              ? "Code expires in " +
-                Math.floor(left / 60) +
-                ":" +
-                String(left % 60).padStart(2, "0")
-              : "Code expired. Request another code."}
+            {left === null
+              ? "Codes expire five minutes after sending."
+              : left
+                ? "Code expires in " +
+                  Math.floor(left / 60) +
+                  ":" +
+                  String(left % 60).padStart(2, "0")
+                : "Code expired. Request another code."}
           </span>
         </div>
         {error ||
-          (sent && <p role="status">Code requested. Use the latest email.</p>)}
+          (sent && (
+            <p role="status">
+              Code requested. Check your inbox and spam folder.
+            </p>
+          ))}
         <button
           className="primary"
-          disabled={busy || code.length !== 6 || !left}
+          disabled={busy || code.length !== 6 || left === 0}
         >
           <ActionLabel busy={busy}>
             {recovery ? "Verify code" : "Verify email"}
@@ -128,14 +152,21 @@ function CodeEntry({ email, recovery, onVerified, onBack }) {
         </button>
       </form>
       <div className="switch">
-        <button
-          type="button"
-          disabled={busy}
-          className="authText"
-          onClick={onBack}
-        >
-          Change email
-        </button>
+        {email && (
+          <button
+            type="button"
+            disabled={busy}
+            className="authText"
+            onClick={onBack}
+          >
+            Change email
+          </button>
+        )}
+        {!recovery && (
+          <div>
+            <Link to="/login">Back to sign in</Link>
+          </div>
+        )}
       </div>
     </>
   );
@@ -190,10 +221,10 @@ export function EmailAuth({ onLogin, expired }) {
   const { pathname, state } = useLocation();
   const signup = pathname === "/signup";
   const recovery = pathname === "/forgot-password";
+  const verifying = pathname === "/verify-email";
   const nav = useNavigate();
   const [demo, setDemo] = useState(false);
   useEffect(() => {
-    if (signup) return;
     let active = true;
     api("/auth/options").then(
       (data) => {
@@ -206,7 +237,7 @@ export function EmailAuth({ onLogin, expired }) {
     return () => {
       active = false;
     };
-  }, [signup]);
+  }, []);
   const [email, challenge] = useState("");
   const [token, grant] = useState("");
   const { run, busy, error } = useAction();
@@ -216,7 +247,7 @@ export function EmailAuth({ onLogin, expired }) {
       return;
     }
     nav("/", { replace: true });
-    onLogin(result.access_token, signup || Boolean(email));
+    onLogin(result.access_token, signup || verifying);
   }
   function submit(e) {
     e.preventDefault();
@@ -231,34 +262,55 @@ export function EmailAuth({ onLogin, expired }) {
         return;
       }
       const body = { email: address, password: data.password };
-      if (signup) {
-        const registration = await api("/auth/register", "POST", body);
-        if (registration.verification_required !== false) {
-          challenge(address);
-          return;
-        }
-      }
       try {
+        if (signup) {
+          const registration = await api("/auth/register", "POST", body);
+          if (registration.verification_required !== false) {
+            nav("/verify-email", {
+              state: { email: address, issuedAt: Date.now() },
+              replace: true,
+            });
+            return;
+          }
+        }
         complete(await api("/auth/login", "POST", body));
       } catch (err) {
-        if (err.status !== 403) throw err;
-        await api("/auth/resend-code", "POST", { email: address });
-        challenge(address);
+        if (err.status === 403) {
+          // A pending account may already have a valid code. Resend only on request.
+          nav("/verify-email", { state: { email: address }, replace: true });
+          return;
+        }
+        if (signup && err.status === 409 && !demo)
+          throw Error(
+            "This email is already registered. Sign in or enter your verification code below.",
+            { cause: err },
+          );
+        throw err;
       }
     });
   }
-  if (demo && recovery)
+  if (demo && (recovery || verifying))
     return (
       <>
         <h1>Local demo</h1>
         <p>
-          Email recovery is off. Sign in with your password or create a new
-          account.
+          Email verification and recovery are off. Sign in with your password or
+          create a new account.
         </p>
         <div className="switch">
           <Link to="/login">Back to sign in</Link>
         </div>
       </>
+    );
+  if (verifying)
+    return (
+      <CodeEntry
+        key={state?.email || "manual"}
+        email={state?.email}
+        issuedAt={state?.issuedAt}
+        onVerified={complete}
+        onBack={() => nav("/verify-email", { replace: true, state: null })}
+      />
     );
   if (token)
     return (
@@ -321,6 +373,12 @@ export function EmailAuth({ onLogin, expired }) {
           </ActionLabel>
         </button>
       </form>
+      {!demo && !recovery && (
+        <div className="verificationLink">
+          Already have a code?{" "}
+          <Link to="/verify-email">Enter verification code</Link>
+        </div>
+      )}
       <div className="switch">
         {recovery ? (
           <Link to="/login" className="authText">

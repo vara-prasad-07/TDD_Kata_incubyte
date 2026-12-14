@@ -60,3 +60,20 @@
     }
   }
 }
+
+.verificationLink {
+  text-align: center;
+  margin-top: 20px;
+  color: var(--muted);
+}
+.verificationLink a {
+  display: inline-block;
+  font-weight: 650;
+  color: var(--purple);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.codeForm + .switch {
+  display: grid;
+  gap: 14px;
+}

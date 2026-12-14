@@ -27,6 +27,12 @@ def message(sender: str, recipient: str, purpose: str, code: str | None):
         if code
         else "Your IRL password changed and existing sessions have ended."
     )
+    if purpose == "signup":
+        body = (
+            "Enter this code on the Verify your email screen within five minutes. "
+            "If you closed it, open IRL and select Enter verification code on the sign-in page. "
+            "Never share this code."
+        )
     note = (
         "If you did not request this code, you can ignore this email."
         if code

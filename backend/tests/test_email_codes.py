@@ -139,6 +139,7 @@ def test_gmail_delivery_uses_tls_and_app_password(monkeypatch):
     connection.login.assert_called_once_with("sender@gmail.com", "testonlyfakepass")
     msg = connection.send_message.call_args.args[0]
     assert msg["To"] == "guest@example.com"
+    assert "Enter verification code" in msg.get_body(preferencelist=("plain",)).get_content()
     assert "012345" in msg.get_body(preferencelist=("plain",)).get_content()
     assert "012345" in msg.get_body(preferencelist=("html",)).get_content()
     send("guest@example.com", "changed", None)
