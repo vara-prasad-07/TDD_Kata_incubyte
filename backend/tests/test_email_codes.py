@@ -180,3 +180,49 @@ def test_reset_grant_expires_and_resend_limit_is_persistent(auth_api):
         ).status_code
         == 400
     )
+
+
+def test_judge_signup_without_gmail_is_local_only(auth_api, monkeypatch):
+    from app.services.mail import get_sender
+    from main import app
+
+    client, _ = auth_api
+    monkeypatch.delitem(app.dependency_overrides, get_sender)
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("PGHOST", "localhost")
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("LOCAL_EMAIL_VERIFICATION", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    assert client.get(auth + "options").json() == {"email_verification": False}
+    result = client.post(auth + "register", json=account)
+    assert result.status_code == 201
+    assert result.json()["verification_required"] is False
+    login = client.post(auth + "login", json=account)
+    headers = {"Authorization": "Bearer " + login.json()["access_token"]}
+    assert client.get(auth + "me", headers=headers).status_code == 200
+    assert client.post(auth + "forgot-password", json=email).status_code == 404
+    assert client.post(auth + "resend-code", json=email).status_code == 404
+    assert not client.outbox
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("LOCAL_EMAIL_VERIFICATION", "off")
+    assert client.get(auth + "options").json()["email_verification"] is True
+    assert client.post(auth + "login", json=account).status_code == 403
+    assert client.get(auth + "me", headers=headers).status_code == 401
+    assert client.post(auth + "register", json=account).status_code == 503
+
+
+def test_local_switch_fails_closed_outside_demo(auth_api, monkeypatch):
+    client, _ = auth_api
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.setenv("LOCAL_EMAIL_VERIFICATION", "off")
+    for mode, host, expected in [
+        ("auto","localhost",True), ("production","localhost",True),
+        ("local","db.example.com",True), ("local","127.0.0.1",False),
+        ("local","db",False)
+    ]:
+        monkeypatch.setenv("APP_ENV",mode)
+        monkeypatch.setenv("PGHOST",host)
+        monkeypatch.setenv("PGDATABASE","irl_demo")
+        assert client.get(auth+"options").json()["email_verification"] is expected
+    monkeypatch.setenv("VERCEL","1")
+    assert client.get(auth+"options").json()["email_verification"] is True

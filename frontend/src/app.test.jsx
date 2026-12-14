@@ -1298,3 +1298,27 @@ it("returns a pending account to verification and keeps wrong codes out of the s
   await user.click(screen.getByText("Change email"));
   await screen.findByLabelText("Email address");
 });
+
+it("lets judges sign up locally without a code and hides email recovery", async () => {
+  const user=userEvent.setup();
+  const responses={
+    "/api/auth/options":{email_verification:false},
+    "/api/auth/register":{verification_required:false},
+    "/api/auth/login":{access_token:"local-session"},
+    "/api/auth/me":{email:"judge@example.com",is_admin:false},
+    "/api/events/categories":[],
+    "/api/events?page=1":page([]),
+  };
+  vi.stubGlobal("fetch",vi.fn(async url=>Response.json(responses[url])));
+  render(<MemoryRouter initialEntries={["/login"]}><App/></MemoryRouter>);
+  await screen.findByText(/Local demo/);
+  expect(screen.queryByText("Forgot password?")).toBeNull();
+  await user.click(screen.getByText("Create an account"));
+  await user.type(screen.getByLabelText("Email address"),"judge@example.com");
+  await user.type(screen.getByLabelText("Password"),"password1");
+  await user.type(screen.getByLabelText("Confirm password"),"password1");
+  await user.click(screen.getByText("Create account"));
+  await screen.findByText("No upcoming events");
+  expect(sessionStorage.getItem("irl")).toBe("local-session");
+  expect(screen.queryByLabelText("Verification code")).toBeNull();
+});
