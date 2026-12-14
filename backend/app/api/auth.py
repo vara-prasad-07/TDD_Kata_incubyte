@@ -28,7 +28,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
-from app.security import JwtSettings, create_access_token
+from app.security import JwtSettings, create_access_token, email_verification_required
 from app.services.auth import (
     EmailAlreadyRegisteredError,
     authenticate_user,
@@ -40,8 +40,13 @@ from app.services.mail import Sender, deliver, get_sender
 from app.services.verification import consume, issue, locked_user, reset_password
 
 DB = Annotated[Session, Depends(get_db)]
-Mail = Annotated[Sender, Depends(get_sender)]
+Mail = Annotated[Sender | None, Depends(get_sender)]
 Settings = Annotated[JwtSettings, Depends(get_jwt_config)]
+
+
+def require_codes():
+    if not email_verification_required():
+        raise HTTPException(404, "Email verification is disabled in the local demo.")
 
 
 def source(request: Request):
@@ -49,6 +54,12 @@ def source(request: Request):
 
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.get("/options")
+def auth_options(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"email_verification": email_verification_required()}
 
 
 @router.get(
@@ -86,6 +97,11 @@ def register(
 ):
     try:
         user = register_user(session, registration)
+        if not email_verification_required():
+            session.commit()
+            return UserResponse.model_validate(user).model_copy(
+                update={"verification_required": False}
+            )
         code = issue(session, user, "signup", source(request), settings)
         if not code:
             raise HTTPException(429, "Too many requests. Try again later.")
@@ -122,7 +138,7 @@ def login(
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if user.email_verified_at is None:
+    if user.email_verified_at is None and email_verification_required():
         raise HTTPException(403, "Verify your email before signing in.")
     return issue_token(response, user.id, user.session_version, settings)
 
@@ -172,7 +188,7 @@ def request_code(email, purpose, request, session, sender, settings, tasks):
     return {"detail": "If eligible, you will receive a code shortly."}
 
 
-@router.post("/resend-code", status_code=202)
+@router.post("/resend-code", dependencies=[Depends(require_codes)], status_code=202)
 def resend(
     details: EmailRequest,
     request: Request,
@@ -186,7 +202,7 @@ def resend(
     )
 
 
-@router.post("/forgot-password", status_code=202)
+@router.post("/forgot-password", dependencies=[Depends(require_codes)], status_code=202)
 def forgot(
     details: EmailRequest,
     request: Request,
@@ -200,7 +216,9 @@ def forgot(
     )
 
 
-@router.post("/verify-email", response_model=TokenResponse)
+@router.post(
+    "/verify-email", dependencies=[Depends(require_codes)], response_model=TokenResponse
+)
 def verify_email(
     details: EmailCode, response: Response, session: DB, settings: Settings
 ):
@@ -212,7 +230,7 @@ def verify_email(
     return issue_token(response, user.id, user.session_version, settings)
 
 
-@router.post("/verify-reset-code")
+@router.post("/verify-reset-code", dependencies=[Depends(require_codes)])
 def verify_reset(
     details: EmailCode, response: Response, session: DB, settings: Settings
 ):
@@ -226,7 +244,12 @@ def verify_reset(
     return {"reset_token": token}
 
 
-@router.post("/reset-password", status_code=204, response_class=Response)
+@router.post(
+    "/reset-password",
+    dependencies=[Depends(require_codes)],
+    status_code=204,
+    response_class=Response,
+)
 def reset(
     details: ResetPassword,
     session: DB,

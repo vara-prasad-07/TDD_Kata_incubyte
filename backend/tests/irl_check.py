@@ -12,7 +12,7 @@ from sample_events import seed
 from playwright.sync_api import sync_playwright
 
 
-def test_ui(auth_api):
+def test_ui(auth_api, monkeypatch):
     screens = Path(os.getenv("IRL_SCREEN_DIR") or Path(__file__).resolve().parents[2] / "frontend" / "screens")
     screens.mkdir(exist_ok=True)
     client, sessions = auth_api
@@ -62,6 +62,27 @@ def test_ui(auth_api):
             welcome.wait_for(state="detached")
 
         try:
+            # Exercise the judge path in an isolated browser session, then
+            # restore the email-enabled settings for the rest of the test.
+            with monkeypatch.context() as local:
+                local.setenv("APP_ENV", "local")
+                local.setenv("LOCAL_EMAIL_VERIFICATION", "off")
+                local.setenv("PGHOST", "localhost")
+                local.delenv("VERCEL", raising=False)
+                judge = browser.new_page()
+                judge.set_default_timeout(6000)
+                judge.goto("http://localhost:5181/login")
+                judge.get_by_text("Local demo", exact=False).wait_for()
+                assert judge.get_by_text("Forgot password?").count() == 0
+                judge.get_by_text("Create an account", exact=True).click()
+                judge.get_by_label("Email address").fill("judge@example.com")
+                judge.locator("[name=password]").fill(password)
+                judge.locator("[name=confirm]").fill(password)
+                judge.get_by_role("button", name="Create account").click()
+                judge.get_by_text("All cities", exact=True).first.wait_for()
+                assert not client.outbox
+                judge.close()
+
             p.goto("http://localhost:5181", wait_until="networkidle")
             shot("login")
             p.set_viewport_size(dict(width=390, height=844))

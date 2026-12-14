@@ -24,6 +24,7 @@ assert json.loads(fetch("/api/ready"))["status"] == "ready"
 assert fetch("/admin/profile") == index
 script = re.search(rb'src="(/assets/[^"]+\.js)"', index)
 assert script and b"<html" not in fetch(script[1].decode())[:100]
+assert json.loads(fetch("/api/auth/options"))["email_verification"] is False
 for role in ("customer", "admin"):
     credentials = {"email": role + "@example.com", "password": "Demo1234!"}
     token = json.loads(fetch("/api/auth/login", payload=credentials))["access_token"]

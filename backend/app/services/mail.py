@@ -10,6 +10,8 @@ from typing import Callable
 
 from fastapi import HTTPException
 
+from app.security import email_verification_required
+
 Sender = Callable[[str, str, str | None], None]
 log = logging.getLogger(__name__)
 
@@ -52,7 +54,9 @@ def message(sender: str, recipient: str, purpose: str, code: str | None):
     return msg
 
 
-def get_sender() -> Sender:
+def get_sender() -> Sender | None:
+    if not email_verification_required():
+        return None
     address = os.getenv("GMAIL_ADDRESS", "").strip()
     password = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "")
     if not address or not password:

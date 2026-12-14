@@ -126,6 +126,7 @@ def test_gmail_delivery_uses_tls_and_app_password(monkeypatch):
     from unittest.mock import MagicMock
     from app.services.mail import get_sender
 
+    monkeypatch.setenv("APP_ENV", "production")
     smtp = MagicMock()
     monkeypatch.setattr("smtplib.SMTP_SSL", smtp)
     monkeypatch.setenv("GMAIL_ADDRESS", "sender@gmail.com")
@@ -216,13 +217,15 @@ def test_local_switch_fails_closed_outside_demo(auth_api, monkeypatch):
     monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.setenv("LOCAL_EMAIL_VERIFICATION", "off")
     for mode, host, expected in [
-        ("auto","localhost",True), ("production","localhost",True),
-        ("local","db.example.com",True), ("local","127.0.0.1",False),
-        ("local","db",False)
+        ("auto", "localhost", True),
+        ("production", "localhost", True),
+        ("local", "db.example.com", True),
+        ("local", "127.0.0.1", False),
+        ("local", "db", False),
     ]:
-        monkeypatch.setenv("APP_ENV",mode)
-        monkeypatch.setenv("PGHOST",host)
-        monkeypatch.setenv("PGDATABASE","irl_demo")
-        assert client.get(auth+"options").json()["email_verification"] is expected
-    monkeypatch.setenv("VERCEL","1")
-    assert client.get(auth+"options").json()["email_verification"] is True
+        monkeypatch.setenv("APP_ENV", mode)
+        monkeypatch.setenv("PGHOST", host)
+        monkeypatch.setenv("PGDATABASE", "irl_demo")
+        assert client.get(auth + "options").json()["email_verification"] is expected
+    monkeypatch.setenv("VERCEL", "1")
+    assert client.get(auth + "options").json()["email_verification"] is True

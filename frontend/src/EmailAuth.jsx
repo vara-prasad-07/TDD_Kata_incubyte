@@ -191,6 +191,22 @@ export function EmailAuth({ onLogin, expired }) {
   const signup = pathname === "/signup";
   const recovery = pathname === "/forgot-password";
   const nav = useNavigate();
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    if (signup) return;
+    let active = true;
+    api("/auth/options").then(
+      (data) => {
+        if (active) setDemo(data.email_verification === false);
+      },
+      () => {
+        /* The backend still enforces its own policy. */
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [signup]);
   const [email, challenge] = useState("");
   const [token, grant] = useState("");
   const { run, busy, error } = useAction();
@@ -200,7 +216,7 @@ export function EmailAuth({ onLogin, expired }) {
       return;
     }
     nav("/", { replace: true });
-    onLogin(result.access_token, Boolean(email));
+    onLogin(result.access_token, signup || Boolean(email));
   }
   function submit(e) {
     e.preventDefault();
@@ -216,9 +232,11 @@ export function EmailAuth({ onLogin, expired }) {
       }
       const body = { email: address, password: data.password };
       if (signup) {
-        await api("/auth/register", "POST", body);
-        challenge(address);
-        return;
+        const registration = await api("/auth/register", "POST", body);
+        if (registration.verification_required !== false) {
+          challenge(address);
+          return;
+        }
       }
       try {
         complete(await api("/auth/login", "POST", body));
@@ -229,6 +247,19 @@ export function EmailAuth({ onLogin, expired }) {
       }
     });
   }
+  if (demo && recovery)
+    return (
+      <>
+        <h1>Local demo</h1>
+        <p>
+          Email recovery is off. Sign in with your password or create a new
+          account.
+        </p>
+        <div className="switch">
+          <Link to="/login">Back to sign in</Link>
+        </div>
+      </>
+    );
   if (token)
     return (
       <NewPassword
@@ -273,7 +304,8 @@ export function EmailAuth({ onLogin, expired }) {
         <Email initial={state?.email} />
         {!recovery && <Password signup={signup} />}
         {signup && <Password repeat signup />}
-        {!signup && !recovery && (
+        {demo && <p>Local demo · No email verification required.</p>}
+        {!demo && !signup && !recovery && (
           <Link className="authText forgotLink" to="/forgot-password">
             Forgot password?
           </Link>

@@ -22,6 +22,7 @@ def empty_api(monkeypatch):
     # Tests use a disposable key, never the application's signing key.
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-signing-key-" + uuid4().hex)
     monkeypatch.setenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+    monkeypatch.setenv("LOCAL_EMAIL_VERIFICATION", "on")
     url = os.getenv("TEST_DATABASE_URL")
     if not url:
         pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests.")

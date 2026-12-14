@@ -4,9 +4,13 @@
 
 [Register](#post-apiauthregister) ? [Login](#post-apiauthlogin)
 
+## GET /api/auth/options
+
+Returns `{"email_verification":true}` when email codes are required. The [local demo](../../README.md#local-signup-without-email) returns false. The server controls this setting. In local demo mode registration returns `verification_required: false`, the client proceeds to password login, and the five email verification and recovery endpoints return 404. The database keeps the verification timestamp empty.
+
 ## POST /api/auth/register
 
-Create a pending customer account and send a six-digit verification code.
+Create a customer account and send a six-digit verification code when required.
 
 **Authentication and authorization:** Public; no token or role required.
 
@@ -31,7 +35,8 @@ Create a pending customer account and send a six-digit verification code.
   "id": 1,
   "email": "guest@example.com",
   "is_admin": false,
-  "created_at": "2026-12-12T10:00:00Z"
+  "created_at": "2026-12-12T10:00:00Z",
+  "verification_required": true
 }
 ```
 
@@ -48,7 +53,7 @@ Create a pending customer account and send a six-digit verification code.
 - Duplicate emails are rejected, including different capitalization and concurrent registrations.
 - Every public registration creates a non-admin user. Extra fields such as `is_admin`, `id`, and `password_hash` are rejected.
 - Passwords preserve spaces and Unicode and are stored as salted Argon2id hashes.
-- Responses never include the password or hash. Complete email verification to receive the first token.
+- Responses never include the password or hash. Complete email verification when required to receive the first token.
 
 ## Email verification and recovery
 

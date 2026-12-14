@@ -35,6 +35,19 @@ Save the generated key as `JWT_SECRET_KEY` in `backend/.env`. Create an empty `t
 
 Shell and hosting variables take precedence over `.env`. Keep credentials out of Git and frontend settings.
 
+### Local signup without email
+
+Judges can run the Docker demo without credentials for a mail provider. For a manual setup, use these backend values with a local PostgreSQL database.
+
+```dotenv
+APP_ENV=local
+LOCAL_EMAIL_VERIFICATION=off
+```
+
+This setting only applies to `localhost`, `127.0.0.1`, `::1` or the Compose service `db` with database `irl_demo`. The default for local mode is `off`. Hosted Vercel, auto mode, production and remote database connections require verification. A local signup can sign in with a password immediately. Its verification timestamp stays empty, so switching verification on requires proof of mailbox ownership before further access.
+
+Email recovery is unavailable in the local demo. Signed-in users can still change their password with their current password. To test delivery locally, set `LOCAL_EMAIL_VERIFICATION=on` and configure the sender below. The automated tests use a test inbox.
+
 ### Gmail delivery
 
 IRL sends mail using Python's built-in SMTP client over TLS on port 465.
@@ -45,8 +58,7 @@ Use the [app password page](https://myaccount.google.com/apppasswords) when sign
 Set `GMAIL_ADDRESS` to that mailbox and `GMAIL_APP_PASSWORD` to the generated app
 password in the private `backend/.env` locally and in Vercel backend environment
 variables for production. Keep both out of the frontend and Git. Restart the
-local API or redeploy after configuration. Docker Compose accepts the same
-variables from its shell. Seeded demo accounts work without a sender.
+local API or redeploy after configuration. The judge Compose setup keeps email disabled.
 
 Apply migration 009 to the target database **before deploying** the new API.
 It preserves access for existing users. Re-running it leaves pending users

@@ -10,6 +10,7 @@ authentication requirements, responses, and business rules.
 | --- | --- | --- |
 | [Health](api/health.md) | `GET /health` | Public |
 | [Readiness](api/health.md#get-apiready) | `GET /api/ready` | Public |
+| [Email verification setting](api/auth.md#get-apiauthoptions) | `GET /api/auth/options` | Public |
 | [Authentication](api/auth.md#post-apiauthregister) | `POST /api/auth/register` | Public |
 | [Authentication](api/auth.md#post-apiauthlogin) | `POST /api/auth/login` | Public |
 | [Signup code](api/auth.md#email-verification-and-recovery) | `POST /api/auth/verify-email`, `POST /api/auth/resend-code` | Public |

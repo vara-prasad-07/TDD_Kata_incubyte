@@ -51,6 +51,7 @@ class CurrentUserResponse(BaseModel):
 
 class UserResponse(CurrentUserResponse):
     created_at: datetime
+    verification_required: bool = True
 
 
 class PasswordCheck(BaseModel):

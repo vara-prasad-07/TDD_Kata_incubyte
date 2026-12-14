@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.models import User
-from app.security import JwtSettings, decode_access_token, get_jwt_settings
+from app.security import JwtSettings, decode_access_token, get_jwt_settings, email_verification_required
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -43,7 +43,11 @@ def get_current_user(
         raise failure from None
     user = session.get(User, int(payload["sub"]))
     # Tokens issued before migration 005 belong to the initial session version.
-    if user is None or user.email_verified_at is None or payload.get("session_version", 0) != user.session_version:
+    if (
+        user is None
+        or (user.email_verified_at is None and email_verification_required())
+        or payload.get("session_version", 0) != user.session_version
+    ):
         raise failure
     return user
 

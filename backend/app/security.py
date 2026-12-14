@@ -29,6 +29,20 @@ class JwtSettings:
             raise ValueError("JWT token lifetime must be between 1 and 1440 minutes.")
 
 
+def email_verification_required() -> bool:
+    """Only an explicitly local API with a local database may omit email."""
+    host = os.getenv("PGHOST", "localhost").lower()
+    local_db = host in {"localhost", "127.0.0.1", "::1"} or (
+        host == "db" and os.getenv("PGDATABASE") == "irl_demo"
+    )
+    return not (
+        os.getenv("APP_ENV", "").strip().lower() == "local"
+        and local_db
+        and not os.getenv("VERCEL")
+        and os.getenv("LOCAL_EMAIL_VERIFICATION", "off").strip().lower() == "off"
+    )
+
+
 def get_jwt_settings() -> JwtSettings:
     return JwtSettings(
         secret_key=os.getenv("JWT_SECRET_KEY", ""),

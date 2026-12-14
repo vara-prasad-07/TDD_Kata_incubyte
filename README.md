@@ -37,7 +37,7 @@ Netlify serves React and forwards `/api/*` requests to FastAPI on Vercel. The gr
 2. **Review.** The [payment page](frontend/src/Checkout.jsx) uses the server time and reservation deadline to display the countdown. It offers UPI, card, net banking and wallet simulations. No payment provider or banking credentials are involved.
 3. **Pay.** FastAPI checks the hold again. On success, one PostgreSQL transaction creates the booking, records the payment, links the reservation and deducts the seats. React shows the success animation after confirmation. A declined payment leaves the original deadline in place.
 
-**Account access.** FastAPI sends a six-digit email code before granting a new customer access. **Forgot password?** uses a separate code and a single-use reset credential. Successful resets close existing sessions. [Email API](backend/docs/api/auth.md#email-verification-and-recovery)
+**Account access.** In production, FastAPI sends a six-digit email code before granting a new customer access. **Forgot password?** uses a separate code and a single-use reset credential. Successful resets close existing sessions. [Email API](backend/docs/api/auth.md#email-verification-and-recovery)
 
 ## Database schema
 
@@ -93,7 +93,9 @@ Install Docker Desktop or Docker Engine with Compose v2.20 or later. Start the d
 docker compose up --build
 ```
 
-Open [IRL on port 8088](http://localhost:8088) when the app logs `Application startup complete`. The [Compose demo](compose.yaml) builds the frontend and runs FastAPI and PostgreSQL 16. It creates seven sample events and two accounts on first startup. No local `.env` file is needed.
+Open [IRL on port 8088](http://localhost:8088) when the app logs `Application startup complete`. The [Compose demo](compose.yaml) builds the frontend and runs FastAPI and PostgreSQL 16. It creates seven sample events and two accounts on first startup. No local `.env` file or Gmail credentials are needed.
+
+**Judges can create a customer account and sign in immediately.** The local demo skips email verification and hides email recovery. Use a test address and a disposable password, or sign in with a seeded account below. Production requires an email code for new accounts.
 
 | Docker demo only | Email | Password |
 | --- | --- | --- |
@@ -134,6 +136,7 @@ Copy the generated value into `JWT_SECRET_KEY` in `backend/.env`. Set `APP_ENV=l
 
 ```dotenv
 APP_ENV=local
+LOCAL_EMAIL_VERIFICATION=off
 PGHOST=localhost
 PGPORT=5432
 PGDATABASE=tickets
@@ -178,7 +181,8 @@ Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to t
 | --- | --- | --- |
 | Backend `APP_ENV` | `local` uses the five `PG` fields above | `production` requires `DATABASE_URL` |
 | Backend `DATABASE_URL` | Ignored in local mode | Full Neon URL including SSL parameters, stored in Vercel |
-| Backend `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` | [Configure a sender](backend/README.md#gmail-delivery) for registration and password recovery | Backend secrets in Vercel |
+| Backend `LOCAL_EMAIL_VERIFICATION` | `off` by default on a local database. Use `on` to test real email codes | Ignored. Verification is mandatory |
+| Backend `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` | Optional when testing email delivery | [Configure the sender](backend/README.md#gmail-delivery) in Vercel |
 | Backend `JWT_SECRET_KEY` | Private key of at least 32 bytes | Separate production key in Vercel |
 | Backend `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | Defaults to 30 | Same default, configurable from 1 to 1440 |
 | Backend `TEST_DATABASE_URL` | Disposable test database only | Leave unset |
@@ -196,8 +200,8 @@ Local run on 14 December 2026 with a separate PostgreSQL test database.
 
 | Suite | Result | Coverage |
 | --- | --- | --- |
-| Backend · pytest | 463 passed | 98.56% of statements |
-| Frontend · Vitest | 62 passed | 89.18% of lines |
+| Backend · pytest | 463 passed before the local signup change, 90 focused tests passed afterward | 98.56% of statements in the full run |
+| Frontend · Vitest | 63 passed | 89.21% of lines |
 
 To reproduce the results, stop the development servers and use the two terminals from the manual setup. Database integration tests skip when `TEST_DATABASE_URL` is missing. The test user needs permission to create schemas in `tickets_test`.
 

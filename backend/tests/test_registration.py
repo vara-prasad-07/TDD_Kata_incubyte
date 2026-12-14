@@ -19,7 +19,8 @@ def test_public_registration_persists_hashed_password_and_safe_response(auth_api
     })
     assert response.status_code == 201
     data = response.json()
-    assert set(data) == {"id", "email", "is_admin", "created_at"}
+    assert set(data) == {"id", "email", "is_admin", "created_at", "verification_required"}
+    assert data["verification_required"] is True
     assert data["email"] == "guest@example.com"
     assert data["is_admin"] is False
     assert data["created_at"]
