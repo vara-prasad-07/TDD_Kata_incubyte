@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.admin_events import router as admin_events_router
 from app.api.auth import router as auth_router
 from app.api.bookings import router as bookings_router
+from app.api.checkout import router as checkout_router
 from app.api.events import router as events_router
 from app.db import Base, get_db
 from app.security import get_jwt_settings
@@ -18,6 +19,7 @@ app = FastAPI(title="kata_backend")
 app.include_router(auth_router)
 app.include_router(bookings_router)
 app.include_router(events_router)
+app.include_router(checkout_router)
 app.include_router(admin_events_router)
 
 

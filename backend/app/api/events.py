@@ -14,6 +14,7 @@ from app.schemas.event import (
 )
 from app.services.booking import BookingConflictError, stage_booking
 from app.services.event import (
+    ActiveCheckoutError,
     EventCodeAlreadyExistsError,
     EventHasBookingsError,
     EventCancelledError,
@@ -282,6 +283,8 @@ def remove_event(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Event not found."
         ) from None
+    except ActiveCheckoutError:
+        raise HTTPException(409, "Tickets are held at checkout. Try again later.") from None
     except EventHasBookingsError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -311,6 +314,8 @@ def edit_event(
 ):
     try:
         return update_event(session, event_id, details, revision)
+    except ActiveCheckoutError:
+        raise HTTPException(409, "Tickets are held at checkout. Try again later.") from None
     except EventCancelledError:
         raise HTTPException(409, "Event has been cancelled.") from None
     except StaleRevisionError:

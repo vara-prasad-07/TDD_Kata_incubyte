@@ -9,7 +9,7 @@ from app.models import Booking, BookingStatus, Event, User
 from app.schemas.booking import HistoryRequest
 from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
-from app.services.event import MAX_EVENT_CAPACITY, EventNotFoundError, check_revision
+from app.services.event import MAX_EVENT_CAPACITY, EventNotFoundError, check_revision, lock_event
 
 
 class BookingConflictError(Exception):
@@ -129,16 +129,14 @@ def _commit_booking_changes(session: Session) -> None:
 def stage_booking(
     session: Session, event_id: int, user_id: int, tickets: int, revision: str | None,
 ) -> Booking:
-    event = session.get(Event, event_id, with_for_update=True)
-    if event is None:
-        raise EventNotFoundError
+    event = lock_event(session, event_id)
     if event.cancelled_at is not None:
         raise BookingConflictError("Event has been cancelled.")
     # Check time and inventory after acquiring the lock, including any lock wait.
     if event.starts_at <= datetime.now(timezone.utc):
         raise BookingConflictError("Event has already started.")
     check_revision(event, revision)
-    if tickets > event.seats_available:
+    if tickets > event.available:
         raise BookingConflictError("Not enough seats available.")
     booking = Booking(
         user_id=user_id, event_id=event_id, tickets=tickets,
@@ -165,6 +163,9 @@ def cancel_booking(session: Session, booking_id: int, user_id: int) -> Booking:
     if event.seats_available + booking.tickets > MAX_EVENT_CAPACITY:
         raise BookingConflictError("Restored seats would exceed the supported limit.")
 
+    if booking.payment and booking.payment.status == "paid":
+        booking.payment.status = "refunded"
+        booking.payment.refunded_at = datetime.now(timezone.utc)
     booking.status = BookingStatus.CANCELLED
     event.seats_available += booking.tickets
     _commit_booking_changes(session)

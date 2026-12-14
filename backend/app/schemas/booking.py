@@ -31,7 +31,18 @@ class BookingResponse(BaseModel):
     cancelled_by_event: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
+class PaymentReceipt(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    reference: str
+    method: str
+    amount: Decimal
+    status: str
+    paid_at: datetime
+    refunded_at: datetime | None
+
+
 class BookingDetailResponse(BookingResponse):
+    payment: PaymentReceipt | None = Field(default=None, exclude_if=lambda p: p is None)
     event: EventResponse
 
 
@@ -52,6 +63,7 @@ class AdminBookingResponse(BaseModel):
     booked_at: datetime
     status: BookingStatus
     cancelled_by_event: bool = Field(default=False, exclude_if=lambda value: not value)
+    payment: PaymentReceipt | None = Field(default=None, exclude_if=lambda p: p is None)
     customer: BookingCustomerResponse = Field(validation_alias="user")
 
 

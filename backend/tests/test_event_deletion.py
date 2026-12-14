@@ -20,6 +20,7 @@ from app.services.event import EventHasBookingsError, delete_event
 )
 def test_delete_translates_only_booking_constraint_errors(violation, constraint, expected):
     session = Mock()
+    session.scalar.return_value = 0  # No active checkout holds.
     cause = Mock(spec=violation)
     cause.diag.constraint_name = constraint
     session.commit.side_effect = IntegrityError("DELETE", {}, cause)

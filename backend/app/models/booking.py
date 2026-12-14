@@ -11,6 +11,7 @@ from sqlalchemy import Index, CheckConstraint, DateTime, Enum as SqlEnum, Foreig
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from .checkout import Payment
 
 if TYPE_CHECKING:
     from .event import Event
@@ -58,5 +59,6 @@ class Booking(Base):
         server_default=BookingStatus.CONFIRMED.value,
     )
 
+    payment: Mapped[Payment | None] = relationship(lazy="selectin")
     user: Mapped[User] = relationship(back_populates="bookings")
     event: Mapped[Event] = relationship(back_populates="bookings")

@@ -10,7 +10,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Booking, BookingStatus, Event
+from app.models import Booking, BookingStatus, Event, Payment, Reservation
+from app.models.checkout import held_seats
 from app.schemas.event import EventCreate, EventList, EventSearch, EventUpdate
 from app.schemas.page import DEFAULT_PAGE_SIZE
 from app.services.page import read_page
@@ -33,6 +34,10 @@ class StaleRevisionError(Exception):
 
 class EventCancelledError(Exception):
     """Cancelled events cannot be changed or reopened."""
+
+
+class ActiveCheckoutError(Exception):
+    """A buyer is reviewing this event."""
 
 
 class EventStartedError(Exception):
@@ -67,7 +72,10 @@ def get_event_summary(session: Session, event_id: int) -> dict[str, int | Decima
     statement = (
         select(
             Event.id.label("event_id"),
-            Event.seats_available,
+            (Event.seats_available - Event.held).label("seats_available"),
+            Event.held.label("held_tickets"),
+            func.sum(Payment.amount).filter(Payment.status == "paid").label("paid_total"),
+            func.sum(Payment.amount).filter(Payment.status == "refunded").label("refunded_total"),
             func.coalesce(func.sum(Booking.tickets).filter(confirmed), 0)
             .label("confirmed_tickets"),
             func.coalesce(func.sum(Booking.tickets).filter(cancelled), 0)
@@ -76,6 +84,7 @@ def get_event_summary(session: Session, event_id: int) -> dict[str, int | Decima
             .label("confirmed_booking_value"),
         )
         .outerjoin(Booking, Booking.event_id == Event.id)
+        .outerjoin(Payment, Payment.booking_id == Booking.id)
         .where(Event.id == event_id)
         .group_by(Event.id, Event.seats_available)
     )
@@ -149,8 +158,8 @@ def dashboard(session: Session):
     summary = select(
         func.count().label("upcoming"),
         func.count().filter(Event.starts_at <= now + timedelta(days=7)).label("week"),
-        func.coalesce(func.sum(Event.seats_available), 0).label("available"),
-        func.count().filter(Event.seats_available == 0).label("sold"),
+        func.coalesce(func.sum(Event.seats_available - Event.held), 0).label("available"),
+        func.count().filter(Event.seats_available == Event.held).label("sold"),
     ).where(upcoming)
     items, stats = read_page(
         session, Event, select(Event).where(upcoming), summary, _event_order, 1, 5
@@ -172,9 +181,9 @@ def search_events(session: Session, filters: EventSearch):
         if filters.status == "week":
             statement = statement.where(Event.starts_at <= now + timedelta(days=7))
         if filters.status == "available":
-            statement = statement.where(Event.seats_available > 0)
+            statement = statement.where(Event.seats_available > Event.held)
         if filters.status == "sold":
-            statement = statement.where(Event.seats_available == 0)
+            statement = statement.where(Event.seats_available == Event.held)
     if filters.q:
         fields = func.concat_ws(
             " ", Event.name, Event.event_code, Event.category, Event.venue, Event.city
@@ -234,18 +243,23 @@ def create_event(session: Session, details: EventCreate) -> Event:
     return event
 
 
-def _get_event_for_update(session: Session, event_id: int) -> Event:
+def lock_event(session: Session, event_id: int) -> Event:
     event = session.get(Event, event_id, with_for_update=True)
     if event is None:
         raise EventNotFoundError
+    # A waiting FOR UPDATE query can have a snapshot older than the previous
+    # writer's commit. Read holds again only after acquiring the event lock.
+    event.held = session.scalar(select(held_seats(event_id)))
     return event
 
 
 def update_event(session: Session, event_id: int, details: EventUpdate, revision: str | None) -> Event:
     """Update event details without writing the available-seat inventory."""
-    event = _get_event_for_update(session, event_id)
+    event = lock_event(session, event_id)
     if event.cancelled_at is not None:
         raise EventCancelledError
+    if event.held:
+        raise ActiveCheckoutError
     check_revision(event, revision)
     for field, value in details.model_dump(exclude={"image"}, exclude_unset=True).items():
         setattr(event, field, value)
@@ -256,12 +270,24 @@ def update_event(session: Session, event_id: int, details: EventUpdate, revision
 
 def cancel_event(session: Session, event_id: int) -> Event:
     """Serialize with ticket sales and individual cancellations on the event row."""
-    event = _get_event_for_update(session, event_id)
+    event = lock_event(session, event_id)
     if event.cancelled_at is not None:
         return event
     now = datetime.now(timezone.utc)
     if event.starts_at <= now:
         raise EventStartedError
+    session.execute(
+        update(Reservation).where(
+            Reservation.event_id == event_id, Reservation.booking_id.is_(None),
+            ~Reservation.cancelled, Reservation.expires_at > now,
+        ).values(cancelled=True)
+    )
+    session.execute(
+        update(Payment).where(
+            Payment.booking_id.in_(select(Booking.id).where(Booking.event_id == event_id)),
+            Payment.status == "paid",
+        ).values(status="refunded", refunded_at=now)
+    )
     event.cancelled_at = now
     event.seats_available = 0
     session.execute(
@@ -275,13 +301,15 @@ def cancel_event(session: Session, event_id: int) -> Event:
 
 
 def delete_event(session: Session, event_id: int) -> None:
-    event = _get_event_for_update(session, event_id)
+    event = lock_event(session, event_id)
+    if event.held:
+        raise ActiveCheckoutError
     session.delete(event)
     _commit_event_changes(session)
 
 
 def stage_seat_addition(session: Session, event_id: int, seats: int) -> Event:
-    event = _get_event_for_update(session, event_id)
+    event = lock_event(session, event_id)
     if event.cancelled_at is not None:
         raise EventCancelledError
     # Inventory writers lock this event first, so the sum includes any booking

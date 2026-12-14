@@ -87,7 +87,7 @@ class EventSearch(EventList):
 
 
 class EventResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: int
     event_code: str
@@ -96,7 +96,7 @@ class EventResponse(BaseModel):
     category: str
     starts_at: datetime
     ticket_price: Decimal
-    seats_available: int
+    seats_available: int = Field(validation_alias="available")
     city: str | None = Field(default=None, exclude_if=lambda value: value is None)
     cancelled_at: datetime | None = Field(default=None, exclude_if=lambda value: value is None)
     image_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -111,9 +111,10 @@ class EventSummaryResponse(BaseModel):
     confirmed_tickets: int
     cancelled_tickets: int
     seats_available: int
-    confirmed_booking_value: Decimal = Field(
-        description="Sum of stored confirmed booking totals; payment collection is not tracked."
-    )
+    confirmed_booking_value: Decimal
+    held_tickets: int = Field(default=0, exclude_if=lambda n: not n)
+    paid_total: Decimal | None = Field(default=None, exclude_if=lambda n: n is None)
+    refunded_total: Decimal | None = Field(default=None, exclude_if=lambda n: n is None)
 
 class EventPage(Page):
     items: list[EventResponse]

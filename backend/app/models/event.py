@@ -9,9 +9,10 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Index, CheckConstraint, DateTime, LargeBinary, Numeric, String, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db.base import Base
+from .checkout import held_seats
 
 if TYPE_CHECKING:
     from .booking import Booking
@@ -30,6 +31,12 @@ class Event(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    held = column_property(held_seats(id))
+
+    @property
+    def available(self) -> int:
+        return self.seats_available - (self.held or 0)
+
     event_code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(200))
     venue: Mapped[str] = mapped_column(String(255))
